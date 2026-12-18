@@ -65,11 +65,12 @@ For a daily run with Windows Task Scheduler or cron, see
 ## Cost per run
 
 Every run prints its token count and estimated cost. On the Gemini free
-tier the cost is $0. Measured on the 50-item eval set: 13,941 input and
-2,916 output tokens, about 340 tokens per item. A typical day of 50 to 100
-fresh items uses roughly 17,000 to 34,000 tokens. Pass
-`--price-in-per-million` and `--price-out-per-million` to estimate the cost
-on a paid tier.
+tier the cost is $0. Measured on the 50-item eval set with the current
+prompt: 33,791 input and 2,765 output tokens, about 730 tokens per item
+(most of it the fixed instructions and examples sent with every item). A
+typical day of 50 to 100 fresh items uses roughly 37,000 to 73,000 tokens,
+well under the default 200,000-token cap. Pass `--price-in-per-million`
+and `--price-out-per-million` to estimate the cost on a paid tier.
 
 ## Classification quality
 
@@ -79,8 +80,17 @@ project's feeds (see [eval/README.md](eval/README.md)).
 | Run | Prompt | Scored | Accuracy | Macro F1 | Irrelevant recall |
 |---|---|---|---|---|---|
 | 2026-12-18 | first version | 50 / 50 | 46.0% | 0.47 | 0.21 |
+| 2026-12-18 | tightened (#10) | 50 / 50 | 74.0% | 0.73 | 0.96 |
 
-<!-- TODO before merge: add the run after the tightened prompt (PR #10). -->
+Per label, current prompt:
+
+| Label | Precision | Recall | Support |
+|---|---|---|---|
+| new_release | 0.88 | 0.70 | 10 |
+| risk | 0.75 | 0.75 | 4 |
+| company | 1.00 | 1.00 | 2 |
+| sector_news | 0.67 | 0.20 | 10 |
+| irrelevant | 0.70 | 0.96 | 24 |
 
 The first prompt rarely chose `irrelevant`: vendor case studies went to
 `sector_news`, and small library releases and research posts went to
@@ -88,6 +98,12 @@ The first prompt rarely chose `irrelevant`: vendor case studies went to
 invented few-shot examples. Because that change was made after reading the
 eval's mistakes, later scores on this set are somewhat optimistic; a fresh
 held-out set would give a cleaner number.
+
+The tightened prompt swung the other way: `sector_news` recall dropped to
+0.20, mostly items now called `irrelevant`. Five of its eight misses (grid
+congestion, flood forecasting, a chip export policy, a vendor supplier post,
+and a model-for-scientists post) have gold labels that are themselves
+debatable, so part of this gap is the labels, not the model.
 
 ## Known limits
 
