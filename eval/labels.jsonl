@@ -1,0 +1,50 @@
+{"id": "e01", "label": "new_release", "sector": null, "note": null}
+{"id": "e02", "label": "company", "sector": null, "note": "Funding climate, not one company; could be irrelevant."}
+{"id": "e03", "label": "risk", "sector": null, "note": null}
+{"id": "e04", "label": "risk", "sector": null, "note": "Security incident at an AI company; company is also defensible."}
+{"id": "e05", "label": "company", "sector": "hardware_chips", "note": null}
+{"id": "e06", "label": "sector_news", "sector": "hardware_chips", "note": "Export policy; risk is also defensible."}
+{"id": "e07", "label": "sector_news", "sector": "robotics_autonomous", "note": "Industrial automation startup; company is also defensible."}
+{"id": "e08", "label": "new_release", "sector": null, "note": null}
+{"id": "e09", "label": "new_release", "sector": "software_dev_tools", "note": null}
+{"id": "e10", "label": "new_release", "sector": "software_dev_tools", "note": null}
+{"id": "e11", "label": "irrelevant", "sector": null, "note": "Year-in-review, not news."}
+{"id": "e12", "label": "irrelevant", "sector": null, "note": "Sponsored-style explainer."}
+{"id": "e13", "label": "irrelevant", "sector": null, "note": "Sponsored-style explainer."}
+{"id": "e14", "label": "sector_news", "sector": "robotics_autonomous", "note": null}
+{"id": "e15", "label": "irrelevant", "sector": null, "note": "Newsletter teaser with no content; risk is defensible from the title."}
+{"id": "e16", "label": "sector_news", "sector": "healthcare_biotech", "note": null}
+{"id": "e17", "label": "irrelevant", "sector": null, "note": "Opinion piece."}
+{"id": "e18", "label": "irrelevant", "sector": null, "note": null}
+{"id": "e19", "label": "irrelevant", "sector": null, "note": null}
+{"id": "e20", "label": "irrelevant", "sector": null, "note": null}
+{"id": "e21", "label": "irrelevant", "sector": null, "note": null}
+{"id": "e22", "label": "irrelevant", "sector": null, "note": "Enrichments can use LLMs; new_release is defensible."}
+{"id": "e23", "label": "irrelevant", "sector": null, "note": null}
+{"id": "e24", "label": "risk", "sector": null, "note": "Election integrity report; irrelevant is defensible."}
+{"id": "e25", "label": "irrelevant", "sector": null, "note": "Customer story."}
+{"id": "e26", "label": "irrelevant", "sector": null, "note": "Customer story."}
+{"id": "e27", "label": "irrelevant", "sector": null, "note": "Customer story."}
+{"id": "e28", "label": "risk", "sector": "cybersecurity", "note": "Offensive capability research; sector_news cybersecurity is defensible."}
+{"id": "e29", "label": "irrelevant", "sector": null, "note": "Essay."}
+{"id": "e30", "label": "irrelevant", "sector": null, "note": "Customer story."}
+{"id": "e31", "label": "new_release", "sector": null, "note": null}
+{"id": "e32", "label": "new_release", "sector": "cybersecurity", "note": null}
+{"id": "e33", "label": "new_release", "sector": null, "note": null}
+{"id": "e34", "label": "sector_news", "sector": null, "note": "Title only; irrelevant is defensible."}
+{"id": "e35", "label": "new_release", "sector": null, "note": null}
+{"id": "e36", "label": "sector_news", "sector": null, "note": "Energy is not one of the seven sectors."}
+{"id": "e37", "label": "irrelevant", "sector": null, "note": "Vendor marketing; new_release is defensible."}
+{"id": "e38", "label": "irrelevant", "sector": null, "note": null}
+{"id": "e39", "label": "irrelevant", "sector": null, "note": "Vendor marketing."}
+{"id": "e40", "label": "sector_news", "sector": "hardware_chips", "note": null}
+{"id": "e41", "label": "irrelevant", "sector": null, "note": "Tutorial."}
+{"id": "e42", "label": "new_release", "sector": "software_dev_tools", "note": null}
+{"id": "e43", "label": "new_release", "sector": null, "note": null}
+{"id": "e44", "label": "irrelevant", "sector": null, "note": "Report; sector_news is defensible."}
+{"id": "e45", "label": "irrelevant", "sector": null, "note": "Research post; new_release is defensible."}
+{"id": "e46", "label": "sector_news", "sector": "healthcare_biotech", "note": null}
+{"id": "e47", "label": "irrelevant", "sector": null, "note": "Year-in-review."}
+{"id": "e48", "label": "sector_news", "sector": "healthcare_biotech", "note": null}
+{"id": "e49", "label": "sector_news", "sector": null, "note": "Climate is not one of the seven sectors."}
+{"id": "e50", "label": "irrelevant", "sector": null, "note": "Research method; new_release is defensible."}

@@ -140,3 +140,23 @@ def test_invalid_input_lines_are_reported_on_stderr(
 
     assert code == 0
     assert "skipped 1 invalid input line" in capsys.readouterr().err
+
+
+def test_eval_command_prints_scores(capsys: pytest.CaptureFixture[str]) -> None:
+    root = FIXTURES.parent.parent
+
+    code = main(
+        [
+            "eval",
+            "--items",
+            str(root / "eval" / "items.jsonl"),
+            "--labels",
+            str(root / "eval" / "labels.jsonl"),
+        ],
+        provider_factory=_factory(FakeProvider()),
+    )
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Items: 50" in out
+    assert "Accuracy: 20.0%" in out

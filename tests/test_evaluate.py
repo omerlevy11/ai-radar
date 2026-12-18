@@ -1,0 +1,67 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from ai_radar.classify import Label, LLMResponse, TokenBudget
+from ai_radar.evaluate import GoldLabel, compute_metrics, load_labels, run_eval
+from ai_radar.items import load_items
+
+ROOT = Path(__file__).parent.parent
+
+
+def test_eval_data_files_are_consistent() -> None:
+    items = load_items(ROOT / "eval" / "items.jsonl")
+    labels = load_labels(ROOT / "eval" / "labels.jsonl")
+
+    assert items.errors == []
+    assert len(items.items) == 50
+    assert [i.id for i in items.items] == [g.id for g in labels]
+
+
+def test_metrics_compute_accuracy_and_per_label_precision_recall() -> None:
+    gold = [Label.RISK, Label.RISK, Label.NEW_RELEASE, Label.IRRELEVANT]
+    predicted: list[Label | None] = [Label.RISK, Label.NEW_RELEASE, Label.NEW_RELEASE, None]
+
+    metrics = compute_metrics(gold, predicted)
+
+    assert metrics.total == 4
+    assert metrics.correct == 2
+    assert metrics.failed == 1
+    assert metrics.accuracy == pytest.approx(0.5)
+    risk = metrics.per_label[Label.RISK]
+    assert risk.precision == pytest.approx(1.0)
+    assert risk.recall == pytest.approx(0.5)
+    release = metrics.per_label[Label.NEW_RELEASE]
+    assert release.precision == pytest.approx(0.5)
+    assert release.recall == pytest.approx(1.0)
+    assert metrics.per_label[Label.COMPANY].support == 0
+    assert metrics.confusion[(Label.RISK, Label.NEW_RELEASE)] == 1
+
+
+class EchoProvider:
+    """Returns the gold label for each item, except it always calls items risky."""
+
+    def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
+        reply = {"label": "risk", "importance": 5, "reason": "r", "sector": None, "company": None}
+        return LLMResponse(text=json.dumps(reply), input_tokens=10, output_tokens=5)
+
+
+def test_run_eval_scores_the_classifier_against_gold_labels() -> None:
+    items = load_items(ROOT / "eval" / "items.jsonl").items[:3]
+    gold = [GoldLabel(id=i.id, label=Label.RISK, sector=None, note=None) for i in items]
+    gold[2] = GoldLabel(id=items[2].id, label=Label.COMPANY, sector=None, note=None)
+
+    report = run_eval(items, gold, EchoProvider(), TokenBudget(max_tokens=10_000))
+
+    assert report.metrics.correct == 2
+    assert report.usage.total_tokens == 45
+    assert [m.id for m in report.mistakes] == [items[2].id]
+
+
+def test_run_eval_rejects_mismatched_ids() -> None:
+    items = load_items(ROOT / "eval" / "items.jsonl").items[:1]
+    gold = [GoldLabel(id="other", label=Label.RISK, sector=None, note=None)]
+
+    with pytest.raises(ValueError, match="ids"):
+        run_eval(items, gold, EchoProvider(), TokenBudget(max_tokens=100))

@@ -1,0 +1,32 @@
+# Classification eval set
+
+50 real public news items from the project's feeds (published 4 to 18
+December 2026), with hand-assigned labels.
+
+- `items.jsonl`: items in the normal input format. The summary is the
+  feed's short description; where a feed has none, it repeats the title.
+- `labels.jsonl`: one gold label per item (`label`, `sector`), plus a
+  `note` on items where another label is also defensible.
+
+Label rules used:
+
+- `new_release`: a product, model or tool launch.
+- `risk`: safety, security, misuse, legal or societal harm.
+- `company`: funding, deals, valuations, leadership or strategy of a company.
+- `sector_news`: AI applied in an industry (sector set when it is one of
+  the seven tracked sectors).
+- `irrelevant`: not about AI, or not news (customer stories, tutorials,
+  opinion, year-in-review, sponsored explainers).
+
+Distribution: 24 irrelevant, 10 new_release, 10 sector_news, 4 risk,
+2 company. Risk and company are thin, so their scores are noisy.
+
+Run it (uses the real model and your `GEMINI_API_KEY`):
+
+```sh
+ai-radar eval
+```
+
+The report prints accuracy, macro F1, per-label precision and recall,
+every mistake, and the tokens used. Only `label` is scored; `sector` is
+recorded for a later check.
