@@ -89,7 +89,11 @@ Return JSON matching the schema:
 - reason: one sentence, based only on what the item says. Do not add facts
   from your own knowledge.
 - sector: the best matching sector, or null if none fits.
-- company: the main company the item is about, or null.
+- company: the one company the item is mainly about, exactly as named in the
+  item. It must be named in the item's title or summary; never infer a
+  parent company or add one from your own knowledge. Use null for
+  industry-wide or market-wide stories, and never pick a company mentioned
+  only as an example.
 Never give investment advice.
 """
 
@@ -264,7 +268,19 @@ class Classifier:
         usage.output_tokens += response.output_tokens
         self._budget.charge(response.input_tokens + response.output_tokens)
         try:
-            return ItemResult(item, Classification.model_validate_json(response.text), None), False
+            classification = Classification.model_validate_json(response.text)
         except ValidationError as exc:
             error = f"invalid model output: {exc.error_count()} errors"
             return ItemResult(item, None, error), False
+        return ItemResult(item, _ground_company(classification, item), None), False
+
+
+def _ground_company(classification: Classification, item: NewsItem) -> Classification:
+    """Drop a company the item never names, so the briefing adds no outside facts."""
+    company = classification.company
+    if company is None:
+        return classification
+    text = f"{item.title}\n{item.summary}".casefold()
+    if company.strip().casefold() in text:
+        return classification
+    return classification.model_copy(update={"company": None})
