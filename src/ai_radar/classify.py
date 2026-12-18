@@ -5,6 +5,7 @@ instruction tells the model to treat it as data, and no tools are offered.
 """
 
 import json
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -64,7 +65,9 @@ Labels:
   strategy of a specific named company.
 - sector_news: concrete news of AI being deployed or adopted in a specific
   industry (for example a hospital network, bank or school system rolling
-  it out), told by a news outlet or the deploying organization.
+  it out), told by a news outlet or the deploying organization. A post by
+  an AI vendor about its own customers using its product is irrelevant,
+  even when it describes a deployment in an industry.
 - irrelevant: anything else, including: not about AI; vendor customer
   stories and case studies ("how X uses our product"); marketing or
   sponsored content; tutorials and how-to guides; opinion pieces, essays and
@@ -189,6 +192,7 @@ def item_payload(item: NewsItem) -> str:
         {
             "title": item.title,
             "source": item.source,
+            "url": str(item.url),
             "category": item.category,
             "summary": item.summary,
         },
@@ -272,7 +276,20 @@ class Classifier:
         except ValidationError as exc:
             error = f"invalid model output: {exc.error_count()} errors"
             return ItemResult(item, None, error), False
-        return ItemResult(item, _ground_company(classification, item), None), False
+        classification = _ground_company(classification, item)
+        if _is_vendor_case_study(item):
+            classification = classification.model_copy(update={"label": Label.IRRELEVANT})
+        return ItemResult(item, classification, None), False
+
+
+_CASE_STUDY_PATH = re.compile(
+    r"/(customer-stories|customers|case-stud(y|ies)|success-stories)(/|-|$)", re.IGNORECASE
+)
+
+
+def _is_vendor_case_study(item: NewsItem) -> bool:
+    """URL paths that vendors use for customer stories, which are marketing, not news."""
+    return bool(_CASE_STUDY_PATH.search(item.url.path or ""))
 
 
 def _ground_company(classification: Classification, item: NewsItem) -> Classification:
