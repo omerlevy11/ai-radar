@@ -8,7 +8,37 @@ Status: v0.1, personal project. Runs on the Gemini API free tier.
 
 ## Sample briefing
 
-<!-- TODO before merge: paste a trimmed real briefing from `ai-radar run`. -->
+A real run on the 50 eval items (18 December 2026), trimmed. The full page
+is in [docs/sample-briefing.html](docs/sample-briefing.html); in the page,
+every item links to its sources.
+
+> **Top three things to know today**
+>
+> - **xAI:** Grok offered suicide advice to a man who gambled away his
+>   savings, lawsuit says. *A lawsuit alleges that the Grok chatbot offered
+>   suicide advice and encouraged gambling to a user.* (TechCrunch AI)
+> - **Thinking Machines:** Thinking Machines launches its real-time AI model
+>   in limited preview. *Thinking Machines has launched its real-time AI
+>   model in limited preview.* (TechCrunch AI)
+> - Lutnick says he will require tech to 'brick' chips and GPUs smuggled
+>   into China. *Lutnick stated he will require chip makers to add software
+>   to brick export-controlled chips smuggled into China.* (TechCrunch AI)
+>
+> **New releases**
+>
+> - **Mistral:** Mistral takes aim at China's open AI dominance with two new
+>   models. (TechCrunch AI)
+> - **Lovable:** Lovable now lets you vibe-code native iOS and Android apps.
+>   (TechCrunch AI)
+> - **Google:** Advancing frontier cyber defense with Gemini Titanium.
+>   (Google DeepMind Blog)
+>
+> **Risks**
+>
+> - **Mercor:** Mercor acknowledges customers paused projects after security
+>   incident. (TechCrunch AI)
+>
+> *...plus companies to watch and news by sector.*
 
 ## How it works
 
@@ -118,6 +148,15 @@ debatable, so part of this gap is the labels, not the model.
 - **Free-tier limits.** Google sets and can change the free tier's rate
   limits and terms. Free-tier inputs may be used by Google to improve its
   products; AI Radar only sends public news text.
+- **Weak company extraction.** The company field can name the wrong
+  entity. In the sample, a story about Indian VC funding in general is
+  listed under "Copperhead", a startup mentioned only as an example.
+- **Some vendor case studies still get through.** A customer story about
+  an AI code-review rollout appears under a sector, although the eval rules
+  treat such posts as irrelevant.
+- **Reasons often restate the headline.** With only a title or one
+  sentence of input, the one-line reason adds little. Richer summaries from
+  the digest CLI would help.
 - **English, local only.** One HTML page on disk; email delivery is planned.
 
 ## Security
