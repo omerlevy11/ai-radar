@@ -1,25 +1,174 @@
 # AI Radar
 
-A short daily briefing on the AI industry: what is new, emerging risks, companies to watch, and news by sector.
+A short daily briefing on the AI industry: what is new, emerging risks,
+companies to watch, and news by sector. Built to be read in under five
+minutes each morning. Every claim links to its source.
 
-AI Radar reads news items as JSON Lines, classifies them with an LLM, keeps a local SQLite history so stories are not repeated, and writes a briefing that takes under five minutes to read. Every claim links to its source.
+Status: v0.1, personal project. Runs on the Gemini API free tier.
 
-Status: early development, not usable yet.
+## Sample briefing
 
-## Usage
+A real run on the 50 eval items (18 December 2026), trimmed. The full page
+is in [docs/sample-briefing.html](docs/sample-briefing.html); in the page,
+every item links to its sources.
+
+> **Top three things to know today**
+>
+> - **xAI:** Grok offered suicide advice to a man who gambled away his
+>   savings, lawsuit says. *A lawsuit alleges that the Grok chatbot offered
+>   suicide advice and encouraged gambling to a user.* (TechCrunch AI)
+> - **Thinking Machines:** Thinking Machines launches its real-time AI model
+>   in limited preview. *Thinking Machines has launched its real-time AI
+>   model in limited preview.* (TechCrunch AI)
+> - Lutnick says he will require tech to 'brick' chips and GPUs smuggled
+>   into China. *Lutnick stated he will require chip makers to add software
+>   to brick export-controlled chips smuggled into China.* (TechCrunch AI)
+>
+> **New releases**
+>
+> - **Mistral:** Mistral takes aim at China's open AI dominance with two new
+>   models. (TechCrunch AI)
+> - **Lovable:** Lovable now lets you vibe-code native iOS and Android apps.
+>   (TechCrunch AI)
+> - **Google:** Advancing frontier cyber defense with Gemini Titanium.
+>   (Google DeepMind Blog)
+>
+> **Risks**
+>
+> - **Mercor:** Mercor acknowledges customers paused projects after security
+>   incident. (TechCrunch AI)
+>
+> *...plus companies to watch and news by sector.*
+
+## How it works
+
+```
+news digest CLI ──JSONL──> ai-radar run ──> briefing.html
+                              │
+                              ├─ validate items (strict schema, bad lines skipped)
+                              ├─ SQLite history: skip repeats, mark updates
+                              ├─ Gemini: label, importance, one-line reason
+                              │    (schema-validated JSON, paced, retried)
+                              └─ build sections, escape everything, write HTML
+```
+
+1. **Input.** News items arrive as JSON Lines from a separate news digest
+   CLI (a file or stdin). AI Radar does not fetch feeds itself.
+2. **History.** A local SQLite database remembers every reported story by
+   its canonical URLs. A story seen before is skipped; a known story whose
+   text changed is shown as an update.
+3. **Classification.** Each new or updated item is labeled `new_release`,
+   `risk`, `company`, `sector_news` or `irrelevant`, with an importance score
+   (1 to 10) and a one-line reason. The model's JSON is validated against a
+   schema; invalid output or API errors are recorded and the run continues.
+4. **Briefing.** Top three items, then new releases, risks, companies to
+   watch and news by sector, each capped at five. A day with nothing
+   relevant says "Quiet day" instead of padding.
+
+## Setup
+
+Requires Python 3.12 or later and a free Gemini API key from
+[Google AI Studio](https://aistudio.google.com/).
 
 ```sh
+git clone https://github.com/omerlevy11/ai-radar.git
+cd ai-radar
 pip install -e .
-export GEMINI_API_KEY=...   # free key from Google AI Studio
+export GEMINI_API_KEY=...        # Windows: setx GEMINI_API_KEY "..."
 <your digest command> | ai-radar run --out briefing.html
 ```
 
-Run `ai-radar run --help` for all options. See [docs/schedule.md](docs/schedule.md)
-for a daily schedule.
+Useful options (`ai-radar run --help` for all):
+
+| Option | Default | Purpose |
+|---|---|---|
+| `--input` | `-` (stdin) | JSONL file to read |
+| `--db` | `ai-radar.sqlite` | History database |
+| `--out` | `briefing.html` | Output page |
+| `--model` | `gemini-3.5-flash-lite` | Gemini model code |
+| `--max-tokens` | `200000` | Stop calling the model after this many tokens in a run |
+| `--requests-per-minute` | `10` | Pace calls to stay inside free-tier limits |
+
+For a daily run with Windows Task Scheduler or cron, see
+[docs/schedule.md](docs/schedule.md).
+
+## Cost per run
+
+Every run prints its token count and estimated cost. On the Gemini free
+tier the cost is $0. Measured on the 50-item eval set with the current
+prompt: 33,791 input and 2,765 output tokens, about 730 tokens per item
+(most of it the fixed instructions and examples sent with every item). A
+typical day of 50 to 100 fresh items uses roughly 37,000 to 73,000 tokens,
+well under the default 200,000-token cap. Pass `--price-in-per-million`
+and `--price-out-per-million` to estimate the cost on a paid tier.
+
+## Classification quality
+
+Measured with `ai-radar eval` on 50 hand-labeled real items from the
+project's feeds (see [eval/README.md](eval/README.md)).
+
+| Run | Prompt | Scored | Accuracy | Macro F1 | Irrelevant recall |
+|---|---|---|---|---|---|
+| 2026-12-18 | first version | 50 / 50 | 46.0% | 0.47 | 0.21 |
+| 2026-12-18 | tightened (#10) | 50 / 50 | 74.0% | 0.73 | 0.96 |
+
+Per label, current prompt:
+
+| Label | Precision | Recall | Support |
+|---|---|---|---|
+| new_release | 0.88 | 0.70 | 10 |
+| risk | 0.75 | 0.75 | 4 |
+| company | 1.00 | 1.00 | 2 |
+| sector_news | 0.67 | 0.20 | 10 |
+| irrelevant | 0.70 | 0.96 | 24 |
+
+The first prompt rarely chose `irrelevant`: vendor case studies went to
+`sector_news`, and small library releases and research posts went to
+`new_release`. The prompt was then tightened with clearer definitions and
+invented few-shot examples. Because that change was made after reading the
+eval's mistakes, later scores on this set are somewhat optimistic; a fresh
+held-out set would give a cleaner number.
+
+The tightened prompt swung the other way: `sector_news` recall dropped to
+0.20, mostly items now called `irrelevant`. Five of its eight misses (grid
+congestion, flood forecasting, a chip export policy, a vendor supplier post,
+and a model-for-scientists post) have gold labels that are themselves
+debatable, so part of this gap is the labels, not the model.
+
+## Known limits
+
+- **Small eval set.** 50 items, with only 4 `risk` and 2 `company`
+  examples, so per-label scores for those are noisy.
+- **Thin input text.** Many feeds give only a title or one sentence, so the
+  model often has little to go on.
+- **Updates are text-based.** A reworded summary of the same story counts
+  as an update.
+- **No cross-source merging.** Stories with different URLs are only merged
+  when the digest CLI lists them in `also_reported_by`.
+- **Free-tier limits.** Google sets and can change the free tier's rate
+  limits and terms. Free-tier inputs may be used by Google to improve its
+  products; AI Radar only sends public news text.
+- **Weak company extraction.** The company field can name the wrong
+  entity. In the sample, a story about Indian VC funding in general is
+  listed under "Copperhead", a startup mentioned only as an example.
+- **Some vendor case studies still get through.** A customer story about
+  an AI code-review rollout appears under a sector, although the eval rules
+  treat such posts as irrelevant.
+- **Reasons often restate the headline.** With only a title or one
+  sentence of input, the one-line reason adds little. Richer summaries from
+  the digest CLI would help.
+- **English, local only.** One HTML page on disk; email delivery is planned.
+
+## Security
+
+News text is untrusted. It is sent to the model only as a JSON data
+message, the system prompt says to treat it as data, and the model is given
+no tools. All item text and model output is HTML-escaped, links must be
+http(s), and the page's Content-Security-Policy blocks scripts and remote
+loads. A test feeds a prompt-injection item through the pipeline. The API
+key is read from the `GEMINI_API_KEY` environment variable and never logged.
 
 ## Development
-
-Requires Python 3.12 or later.
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
@@ -28,6 +177,8 @@ ruff check . && ruff format --check .
 mypy
 pytest
 ```
+
+Tests mock the LLM, so neither they nor CI need an API key.
 
 ## License
 
