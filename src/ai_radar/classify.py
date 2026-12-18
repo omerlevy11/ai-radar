@@ -5,6 +5,8 @@ instruction tells the model to treat it as data, and no tools are offered.
 """
 
 import json
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Annotated, Protocol
@@ -64,7 +66,33 @@ Never give investment advice.
 
 
 class ProviderError(Exception):
-    """The LLM provider failed to return a usable answer."""
+    """The LLM provider failed to return a usable answer.
+
+    retryable marks transient failures (rate limits, server errors) that may
+    succeed if the same request is sent again later.
+    """
+
+    def __init__(self, message: str, *, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+@dataclass(frozen=True)
+class RateLimitPolicy:
+    """Client-side pacing and retry rules for provider calls.
+
+    requests_per_minute spaces calls evenly (None means no pacing). A retryable
+    error is retried up to max_retries times, waiting backoff_seconds and
+    doubling each time, capped at max_backoff_seconds. After stop_after items
+    in a row fail with retryable errors, the run stops calling the provider:
+    that usually means a daily quota is used up.
+    """
+
+    requests_per_minute: float | None = None
+    max_retries: int = 3
+    backoff_seconds: float = 2.0
+    max_backoff_seconds: float = 60.0
+    stop_after: int = 3
 
 
 class BudgetExceededError(Exception):
@@ -120,6 +148,7 @@ class ClassificationRun:
     results: list[ItemResult] = field(default_factory=list)
     usage: TokenUsage = field(default_factory=TokenUsage)
     budget_exhausted: bool = False
+    rate_limited: bool = False
 
 
 def item_payload(item: NewsItem) -> str:
@@ -135,36 +164,78 @@ def item_payload(item: NewsItem) -> str:
 
 
 class Classifier:
-    def __init__(self, provider: LLMProvider, budget: TokenBudget) -> None:
+    def __init__(
+        self,
+        provider: LLMProvider,
+        budget: TokenBudget,
+        rate_limit: RateLimitPolicy | None = None,
+        sleep: Callable[[float], None] | None = None,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
         self._provider = provider
         self._budget = budget
+        self._policy = rate_limit or RateLimitPolicy()
+        self._sleep = sleep if sleep is not None else time.sleep
+        self._clock = clock if clock is not None else time.monotonic
+        self._last_call: float | None = None
         self._schema: dict[str, object] = Classification.model_json_schema()
 
     def classify(self, items: list[NewsItem]) -> ClassificationRun:
         run = ClassificationRun()
+        limited_in_a_row = 0
         for item in items:
+            if run.rate_limited:
+                run.results.append(ItemResult(item, None, "skipped: rate limited"))
+                continue
+            if not run.budget_exhausted:
+                try:
+                    self._budget.ensure_available()
+                except BudgetExceededError:
+                    run.budget_exhausted = True
             if run.budget_exhausted:
                 run.results.append(ItemResult(item, None, "skipped: token budget exhausted"))
                 continue
-            try:
-                self._budget.ensure_available()
-            except BudgetExceededError:
-                run.budget_exhausted = True
-                run.results.append(ItemResult(item, None, "skipped: token budget exhausted"))
-                continue
-            run.results.append(self._classify_one(item, run.usage))
+            result, retryable_failure = self._classify_one(item, run.usage)
+            run.results.append(result)
+            limited_in_a_row = limited_in_a_row + 1 if retryable_failure else 0
+            if limited_in_a_row >= self._policy.stop_after:
+                run.rate_limited = True
         return run
 
-    def _classify_one(self, item: NewsItem, usage: TokenUsage) -> ItemResult:
+    def _call(self, item: NewsItem) -> LLMResponse:
+        """Call the provider with pacing, retrying retryable errors with backoff."""
+        delay = self._policy.backoff_seconds
+        attempt = 0
+        while True:
+            self._pace()
+            try:
+                return self._provider.complete(SYSTEM_PROMPT, item_payload(item), self._schema)
+            except ProviderError as exc:
+                if not exc.retryable or attempt >= self._policy.max_retries:
+                    raise
+            attempt += 1
+            self._sleep(delay)
+            delay = min(delay * 2, self._policy.max_backoff_seconds)
+
+    def _pace(self) -> None:
+        rpm = self._policy.requests_per_minute
+        if rpm and self._last_call is not None:
+            wait = self._last_call + 60.0 / rpm - self._clock()
+            if wait > 0:
+                self._sleep(wait)
+        self._last_call = self._clock()
+
+    def _classify_one(self, item: NewsItem, usage: TokenUsage) -> tuple[ItemResult, bool]:
         try:
-            response = self._provider.complete(SYSTEM_PROMPT, item_payload(item), self._schema)
+            response = self._call(item)
         except ProviderError as exc:
-            return ItemResult(item, None, f"provider error: {exc}")
+            return ItemResult(item, None, f"provider error: {exc}"), exc.retryable
         usage.calls += 1
         usage.input_tokens += response.input_tokens
         usage.output_tokens += response.output_tokens
         self._budget.charge(response.input_tokens + response.output_tokens)
         try:
-            return ItemResult(item, Classification.model_validate_json(response.text), None)
+            return ItemResult(item, Classification.model_validate_json(response.text), None), False
         except ValidationError as exc:
-            return ItemResult(item, None, f"invalid model output: {exc.error_count()} errors")
+            error = f"invalid model output: {exc.error_count()} errors"
+            return ItemResult(item, None, error), False

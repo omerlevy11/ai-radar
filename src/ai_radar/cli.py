@@ -7,13 +7,22 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ai_radar.briefing import BriefingEntry, build_briefing, render_html
-from ai_radar.classify import Classifier, LLMProvider, ProviderError, TokenBudget, TokenUsage
+from ai_radar.classify import (
+    Classifier,
+    LLMProvider,
+    ProviderError,
+    RateLimitPolicy,
+    TokenBudget,
+    TokenUsage,
+)
 from ai_radar.evaluate import format_report, load_labels, run_eval
 from ai_radar.gemini import DEFAULT_MODEL, GeminiProvider
 from ai_radar.history import History, StoryStatus
 from ai_radar.items import load_items
 
 DEFAULT_MAX_TOKENS = 200_000
+DEFAULT_RPM = 10.0
+RPM_HELP = "space model calls to stay under this rate; 0 disables pacing (default 10)"
 
 ProviderFactory = Callable[[str], LLMProvider]
 
@@ -36,6 +45,7 @@ def _parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_TOKENS,
         help="stop calling the model after this many tokens in one run",
     )
+    run.add_argument("--requests-per-minute", type=float, default=DEFAULT_RPM, help=RPM_HELP)
     run.add_argument("--price-in-per-million", type=float, default=0.0, metavar="USD")
     run.add_argument("--price-out-per-million", type=float, default=0.0, metavar="USD")
     ev = sub.add_parser("eval", help="score the classifier against hand-labeled items")
@@ -43,6 +53,7 @@ def _parser() -> argparse.ArgumentParser:
     ev.add_argument("--labels", default="eval/labels.jsonl")
     ev.add_argument("--model", default=DEFAULT_MODEL, help="Gemini model code")
     ev.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
+    ev.add_argument("--requests-per-minute", type=float, default=DEFAULT_RPM, help=RPM_HELP)
     return parser
 
 
@@ -78,12 +89,23 @@ def main(argv: Sequence[str] | None = None, provider_factory: ProviderFactory = 
             except ProviderError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 return 1
-            run = Classifier(provider, TokenBudget(args.max_tokens)).classify(fresh)
+            run = Classifier(
+                provider, TokenBudget(args.max_tokens), rate_limit=_policy(args)
+            ).classify(fresh)
             usage = run.usage
             if run.budget_exhausted:
                 print(
                     f"warning: token limit reached ({args.max_tokens}); "
                     "remaining items will be retried next run",
+                    file=sys.stderr,
+                )
+            provider_failures = sum(
+                1 for r in run.results if (r.error or "").startswith("provider error")
+            )
+            if run.rate_limited or provider_failures:
+                print(
+                    f"warning: {provider_failures} item(s) hit provider errors such as rate "
+                    "limits; unclassified items will be retried next run",
                     file=sys.stderr,
                 )
             now = datetime.now(UTC)
@@ -108,6 +130,11 @@ def main(argv: Sequence[str] | None = None, provider_factory: ProviderFactory = 
     return 0
 
 
+def _policy(args: argparse.Namespace) -> RateLimitPolicy:
+    rpm = args.requests_per_minute
+    return RateLimitPolicy(requests_per_minute=rpm if rpm > 0 else None)
+
+
 def _eval(args: argparse.Namespace, provider_factory: ProviderFactory) -> int:
     items = load_items(args.items)
     if items.errors:
@@ -118,7 +145,13 @@ def _eval(args: argparse.Namespace, provider_factory: ProviderFactory) -> int:
     except ProviderError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    report = run_eval(items.items, load_labels(args.labels), provider, TokenBudget(args.max_tokens))
+    report = run_eval(
+        items.items,
+        load_labels(args.labels),
+        provider,
+        TokenBudget(args.max_tokens),
+        rate_limit=_policy(args),
+    )
     print(format_report(report))
     return 0
 

@@ -6,7 +6,15 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from ai_radar.classify import Classifier, Label, LLMProvider, Sector, TokenBudget, TokenUsage
+from ai_radar.classify import (
+    Classifier,
+    Label,
+    LLMProvider,
+    RateLimitPolicy,
+    Sector,
+    TokenBudget,
+    TokenUsage,
+)
 from ai_radar.items import NewsItem
 
 
@@ -35,8 +43,13 @@ class Metrics:
     confusion: Counter[tuple[Label, Label | None]]
 
     @property
+    def scored(self) -> int:
+        return self.total - self.failed
+
+    @property
     def accuracy(self) -> float:
-        return self.correct / self.total if self.total else 0.0
+        """Share of correct labels among items the model actually classified."""
+        return self.correct / self.scored if self.scored else 0.0
 
     @property
     def macro_f1(self) -> float:
@@ -61,6 +74,7 @@ class EvalReport:
     metrics: Metrics
     usage: TokenUsage
     mistakes: list[Mistake] = field(default_factory=list)
+    failures: Counter[str] = field(default_factory=Counter)
 
 
 def load_labels(path: str | Path) -> list[GoldLabel]:
@@ -69,12 +83,14 @@ def load_labels(path: str | Path) -> list[GoldLabel]:
 
 
 def compute_metrics(gold: list[Label], predicted: list[Label | None]) -> Metrics:
+    """Score classified items only; failed items (None) are counted, not scored."""
     confusion: Counter[tuple[Label, Label | None]] = Counter(zip(gold, predicted, strict=True))
+    scored = [(g, p) for g, p in zip(gold, predicted, strict=True) if p is not None]
     per_label: dict[Label, LabelScore] = {}
     for label in Label:
         true_pos = confusion[(label, label)]
-        predicted_count = sum(1 for p in predicted if p is label)
-        support = sum(1 for g in gold if g is label)
+        predicted_count = sum(1 for _, p in scored if p is label)
+        support = sum(1 for g, _ in scored if g is label)
         per_label[label] = LabelScore(
             precision=true_pos / predicted_count if predicted_count else 0.0,
             recall=true_pos / support if support else 0.0,
@@ -90,26 +106,31 @@ def compute_metrics(gold: list[Label], predicted: list[Label | None]) -> Metrics
 
 
 def run_eval(
-    items: list[NewsItem], gold: list[GoldLabel], provider: LLMProvider, budget: TokenBudget
+    items: list[NewsItem],
+    gold: list[GoldLabel],
+    provider: LLMProvider,
+    budget: TokenBudget,
+    rate_limit: RateLimitPolicy | None = None,
 ) -> EvalReport:
     if [i.id for i in items] != [g.id for g in gold]:
         raise ValueError("item ids and label ids do not match")
-    run = Classifier(provider, budget).classify(items)
+    run = Classifier(provider, budget, rate_limit=rate_limit).classify(items)
     predicted = [r.classification.label if r.classification else None for r in run.results]
     gold_labels = [g.label for g in gold]
     mistakes = [
         Mistake(id=item.id, title=item.title, gold=g, predicted=p)
         for item, g, p in zip(items, gold_labels, predicted, strict=True)
-        if g is not p
+        if p is not None and g is not p
     ]
-    return EvalReport(compute_metrics(gold_labels, predicted), run.usage, mistakes)
+    failures = Counter(r.error for r in run.results if r.error is not None)
+    return EvalReport(compute_metrics(gold_labels, predicted), run.usage, mistakes, failures)
 
 
 def format_report(report: EvalReport) -> str:
     m = report.metrics
     lines = [
-        f"Items: {m.total}  Correct: {m.correct}  Failed: {m.failed}",
-        f"Accuracy: {m.accuracy:.1%}  Macro F1: {m.macro_f1:.2f}",
+        f"Items: {m.total}  Scored: {m.scored}  Correct: {m.correct}  Failed: {m.failed}",
+        f"Accuracy (scored items): {m.accuracy:.1%}  Macro F1: {m.macro_f1:.2f}",
         "",
         f"{'label':<13}{'precision':>10}{'recall':>8}{'support':>9}",
     ]
@@ -117,7 +138,10 @@ def format_report(report: EvalReport) -> str:
         lines.append(
             f"{label.value:<13}{score.precision:>10.2f}{score.recall:>8.2f}{score.support:>9}"
         )
-    lines += ["", "Mistakes (gold -> predicted):"]
+    if report.failures:
+        lines += ["", "Failed, not scored (rerun to score them):"]
+        lines += [f"  {count} x {reason}" for reason, count in report.failures.most_common()]
+    lines += ["", "Wrong labels (gold -> predicted):"]
     for x in report.mistakes:
         predicted = x.predicted.value if x.predicted else "failed"
         lines.append(f"  {x.id} {x.gold.value} -> {predicted}: {x.title}")

@@ -28,7 +28,8 @@ def test_metrics_compute_accuracy_and_per_label_precision_recall() -> None:
     assert metrics.total == 4
     assert metrics.correct == 2
     assert metrics.failed == 1
-    assert metrics.accuracy == pytest.approx(0.5)
+    assert metrics.scored == 3
+    assert metrics.accuracy == pytest.approx(2 / 3)
     risk = metrics.per_label[Label.RISK]
     assert risk.precision == pytest.approx(1.0)
     assert risk.recall == pytest.approx(0.5)
