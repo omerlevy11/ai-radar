@@ -1,0 +1,126 @@
+"""Build the daily briefing and render it as a self-contained HTML page.
+
+All item text and model output is escaped. Links come only from validated
+http(s) item URLs. A strict Content-Security-Policy blocks scripts and
+remote loads as a second line of defense.
+"""
+
+from dataclasses import dataclass, field
+from datetime import date
+from html import escape
+
+from ai_radar.classify import Classification, Label, Sector
+from ai_radar.history import StoryStatus
+from ai_radar.items import NewsItem
+
+TOP_COUNT = 3
+DEFAULT_PER_SECTION = 5
+
+SECTOR_NAMES: dict[Sector | None, str] = {
+    Sector.HEALTHCARE_BIOTECH: "Healthcare and biotech",
+    Sector.FINANCE_FINTECH: "Finance and fintech",
+    Sector.CYBERSECURITY: "Cybersecurity",
+    Sector.SOFTWARE_DEV_TOOLS: "Software and developer tools",
+    Sector.EDUCATION: "Education",
+    Sector.HARDWARE_CHIPS: "Hardware and chips",
+    Sector.ROBOTICS_AUTONOMOUS: "Robotics and autonomous vehicles",
+    None: "Other",
+}
+
+
+@dataclass(frozen=True)
+class BriefingEntry:
+    item: NewsItem
+    classification: Classification
+    status: StoryStatus
+
+
+@dataclass
+class Briefing:
+    day: date
+    top: list[BriefingEntry] = field(default_factory=list)
+    new_releases: list[BriefingEntry] = field(default_factory=list)
+    risks: list[BriefingEntry] = field(default_factory=list)
+    companies: list[BriefingEntry] = field(default_factory=list)
+    sectors: dict[Sector | None, list[BriefingEntry]] = field(default_factory=dict)
+
+    @property
+    def quiet(self) -> bool:
+        return not self.top
+
+
+def build_briefing(
+    entries: list[BriefingEntry], day: date, per_section: int = DEFAULT_PER_SECTION
+) -> Briefing:
+    relevant = [e for e in entries if e.classification.label is not Label.IRRELEVANT]
+    ranked = sorted(relevant, key=lambda e: e.classification.importance, reverse=True)
+    briefing = Briefing(day=day, top=ranked[:TOP_COUNT])
+    for entry in ranked[TOP_COUNT:]:
+        label = entry.classification.label
+        if label is Label.NEW_RELEASE:
+            bucket = briefing.new_releases
+        elif label is Label.RISK:
+            bucket = briefing.risks
+        elif label is Label.COMPANY:
+            bucket = briefing.companies
+        else:
+            bucket = briefing.sectors.setdefault(entry.classification.sector, [])
+        if len(bucket) < per_section:
+            bucket.append(entry)
+    return briefing
+
+
+_STYLE = """
+body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto;
+       padding: 0 1rem; line-height: 1.5; color: #1a1a1a; }
+h1 { margin-bottom: 0; } .date { color: #555; margin-top: 0; }
+li { margin-bottom: 0.75rem; } .reason { color: #444; }
+.update { font-weight: bold; color: #8a4b00; } .sources { font-size: 0.9em; }
+"""
+
+
+def _entry_html(entry: BriefingEntry) -> str:
+    item, cls = entry.item, entry.classification
+    update = '<span class="update">Update:</span> ' if entry.status is StoryStatus.UPDATE else ""
+    company = f"<strong>{escape(cls.company)}</strong>: " if cls.company else ""
+    links = [f'<a href="{escape(str(item.url))}">{escape(item.source)}</a>']
+    links += [
+        f'<a href="{escape(str(other.url))}">{escape(other.source)}</a>'
+        for other in item.also_reported_by
+    ]
+    return (
+        f"<li>{update}{company}{escape(item.title)}"
+        f'<div class="reason">{escape(cls.reason)}</div>'
+        f'<div class="sources">Sources: {", ".join(links)}</div></li>'
+    )
+
+
+def _section(title: str, entries: list[BriefingEntry]) -> str:
+    if not entries:
+        return ""
+    items = "".join(_entry_html(e) for e in entries)
+    return f"<h2>{escape(title)}</h2><ul>{items}</ul>"
+
+
+def render_html(briefing: Briefing) -> str:
+    day = briefing.day.isoformat()
+    if briefing.quiet:
+        body = "<p>Quiet day: nothing important to report.</p>"
+    else:
+        parts = [
+            _section("Top three things to know today", briefing.top),
+            _section("New releases", briefing.new_releases),
+            _section("Risks", briefing.risks),
+            _section("Companies to watch", briefing.companies),
+        ]
+        for sector, name in SECTOR_NAMES.items():
+            parts.append(_section(f"Sector: {name}", briefing.sectors.get(sector, [])))
+        body = "".join(parts)
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="en"><head><meta charset="utf-8">'
+        '<meta http-equiv="Content-Security-Policy" '
+        "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
+        f"<title>AI Radar {day}</title><style>{_STYLE}</style></head>"
+        f'<body><h1>AI Radar</h1><p class="date">{day}</p>{body}</body></html>\n'
+    )
