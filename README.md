@@ -6,6 +6,17 @@ AI Radar reads news items as JSON Lines, classifies them with an LLM, keeps a lo
 
 Status: early development, not usable yet.
 
+## Usage
+
+```sh
+pip install -e .
+export GEMINI_API_KEY=...   # free key from Google AI Studio
+<your digest command> | ai-radar run --out briefing.html
+```
+
+Run `ai-radar run --help` for all options. See [docs/schedule.md](docs/schedule.md)
+for a daily schedule.
+
 ## Development
 
 Requires Python 3.12 or later.

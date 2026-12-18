@@ -1,0 +1,142 @@
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from ai_radar.classify import LLMProvider, LLMResponse, ProviderError
+from ai_radar.cli import main
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+VALID = json.dumps(
+    {
+        "label": "new_release",
+        "importance": 7,
+        "reason": "A model was released.",
+        "sector": None,
+        "company": None,
+    }
+)
+
+
+class FakeProvider:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
+        self.calls += 1
+        return LLMResponse(text=VALID, input_tokens=1000, output_tokens=200)
+
+
+def _factory(provider: FakeProvider) -> Callable[[str], LLMProvider]:
+    return lambda model: provider
+
+
+def _args(tmp_path: Path, input_path: Path, *extra: str) -> list[str]:
+    return [
+        "run",
+        "--input",
+        str(input_path),
+        "--db",
+        str(tmp_path / "history.sqlite"),
+        "--out",
+        str(tmp_path / "briefing.html"),
+        *extra,
+    ]
+
+
+def test_run_writes_briefing_and_prints_usage(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    provider = FakeProvider()
+
+    code = main(_args(tmp_path, FIXTURES / "items.jsonl"), provider_factory=_factory(provider))
+
+    html = (tmp_path / "briefing.html").read_text(encoding="utf-8")
+    out = capsys.readouterr().out
+    assert code == 0
+    assert provider.calls == 2
+    assert "Example Lab releases open-weight model" in html
+    assert "Tokens: 2000 in, 400 out, 2400 total (2 calls)" in out
+    assert "Estimated cost: $0.0000" in out
+
+
+def test_cost_uses_configured_prices(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    main(
+        _args(
+            tmp_path,
+            FIXTURES / "items.jsonl",
+            "--price-in-per-million",
+            "1.0",
+            "--price-out-per-million",
+            "5.0",
+        ),
+        provider_factory=_factory(FakeProvider()),
+    )
+
+    assert "Estimated cost: $0.0040" in capsys.readouterr().out
+
+
+def test_second_run_on_same_items_is_a_quiet_day_with_no_calls(tmp_path: Path) -> None:
+    main(_args(tmp_path, FIXTURES / "items.jsonl"), provider_factory=_factory(FakeProvider()))
+    provider = FakeProvider()
+
+    main(_args(tmp_path, FIXTURES / "items.jsonl"), provider_factory=_factory(provider))
+
+    assert provider.calls == 0
+    assert "Quiet day" in (tmp_path / "briefing.html").read_text(encoding="utf-8")
+
+
+def test_empty_day_needs_no_provider(tmp_path: Path) -> None:
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text("", encoding="utf-8")
+
+    def no_provider(model: str) -> LLMProvider:
+        raise AssertionError("provider must not be created")
+
+    code = main(_args(tmp_path, empty), provider_factory=no_provider)
+
+    assert code == 0
+    assert "Quiet day" in (tmp_path / "briefing.html").read_text(encoding="utf-8")
+
+
+def test_token_limit_stops_calls_and_skipped_items_are_retried_next_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    provider = FakeProvider()
+    main(
+        _args(tmp_path, FIXTURES / "items.jsonl", "--max-tokens", "1000"),
+        provider_factory=_factory(provider),
+    )
+    assert provider.calls == 1
+    assert "token limit reached" in capsys.readouterr().err
+
+    retry = FakeProvider()
+    main(_args(tmp_path, FIXTURES / "items.jsonl"), provider_factory=_factory(retry))
+
+    assert retry.calls == 1
+
+
+def test_missing_api_key_exits_with_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def failing(model: str) -> LLMProvider:
+        raise ProviderError("set the GEMINI_API_KEY environment variable")
+
+    code = main(_args(tmp_path, FIXTURES / "items.jsonl"), provider_factory=failing)
+
+    assert code == 1
+    assert "GEMINI_API_KEY" in capsys.readouterr().err
+
+
+def test_invalid_input_lines_are_reported_on_stderr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text("{not json\n", encoding="utf-8")
+
+    code = main(_args(tmp_path, bad), provider_factory=_factory(FakeProvider()))
+
+    assert code == 0
+    assert "skipped 1 invalid input line" in capsys.readouterr().err

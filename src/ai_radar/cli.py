@@ -1,0 +1,104 @@
+"""Command line entry point: ai-radar run."""
+
+import argparse
+import sys
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ai_radar.briefing import BriefingEntry, build_briefing, render_html
+from ai_radar.classify import Classifier, LLMProvider, ProviderError, TokenBudget, TokenUsage
+from ai_radar.gemini import DEFAULT_MODEL, GeminiProvider
+from ai_radar.history import History, StoryStatus
+from ai_radar.items import load_items
+
+DEFAULT_MAX_TOKENS = 200_000
+
+ProviderFactory = Callable[[str], LLMProvider]
+
+
+def _gemini(model: str) -> LLMProvider:
+    return GeminiProvider.from_env(model)
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="ai-radar", description="Daily AI industry briefing.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run", help="classify today's items and write the briefing")
+    run.add_argument("--input", default="-", help='JSONL file, or "-" for stdin (default)')
+    run.add_argument("--db", default="ai-radar.sqlite", help="history database path")
+    run.add_argument("--out", default="briefing.html", help="output HTML path")
+    run.add_argument("--model", default=DEFAULT_MODEL, help="Gemini model code")
+    run.add_argument(
+        "--max-tokens",
+        type=int,
+        default=DEFAULT_MAX_TOKENS,
+        help="stop calling the model after this many tokens in one run",
+    )
+    run.add_argument("--price-in-per-million", type=float, default=0.0, metavar="USD")
+    run.add_argument("--price-out-per-million", type=float, default=0.0, metavar="USD")
+    return parser
+
+
+def _usage_lines(usage: TokenUsage, price_in: float, price_out: float) -> list[str]:
+    cost = (usage.input_tokens * price_in + usage.output_tokens * price_out) / 1_000_000
+    return [
+        f"Tokens: {usage.input_tokens} in, {usage.output_tokens} out, "
+        f"{usage.total_tokens} total ({usage.calls} calls)",
+        f"Estimated cost: ${cost:.4f}",
+    ]
+
+
+def main(argv: Sequence[str] | None = None, provider_factory: ProviderFactory = _gemini) -> int:
+    args = _parser().parse_args(argv)
+    read = load_items(args.input)
+    if read.errors:
+        print(f"warning: skipped {len(read.errors)} invalid input line(s)", file=sys.stderr)
+        for error in read.errors:
+            print(f"  line {error.line}: {error.message}", file=sys.stderr)
+
+    history = History(args.db)
+    try:
+        statuses = {item.id: history.status(item) for item in read.items}
+        fresh = [item for item in read.items if statuses[item.id] is not StoryStatus.REPEAT]
+
+        usage = TokenUsage()
+        entries: list[BriefingEntry] = []
+        if fresh:
+            try:
+                provider = provider_factory(args.model)
+            except ProviderError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
+            run = Classifier(provider, TokenBudget(args.max_tokens)).classify(fresh)
+            usage = run.usage
+            if run.budget_exhausted:
+                print(
+                    f"warning: token limit reached ({args.max_tokens}); "
+                    "remaining items will be retried next run",
+                    file=sys.stderr,
+                )
+            now = datetime.now(UTC)
+            for result in run.results:
+                if result.classification is None:
+                    if not (result.error or "").startswith("skipped"):
+                        print(f"warning: item {result.item.id}: {result.error}", file=sys.stderr)
+                    continue
+                entries.append(
+                    BriefingEntry(result.item, result.classification, statuses[result.item.id])
+                )
+                history.record(result.item, seen_at=now)
+
+        briefing = build_briefing(entries, datetime.now(UTC).date())
+        Path(args.out).write_text(render_html(briefing), encoding="utf-8")
+    finally:
+        history.close()
+
+    print(f"Briefing written to {args.out}")
+    for line in _usage_lines(usage, args.price_in_per_million, args.price_out_per_million):
+        print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
