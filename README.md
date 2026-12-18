@@ -6,6 +6,18 @@ AI Radar reads news items as JSON Lines, classifies them with an LLM, keeps a lo
 
 Status: early development, not usable yet.
 
+## Development
+
+Requires Python 3.12 or later.
+
+```sh
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+ruff check . && ruff format --check .
+mypy
+pytest
+```
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
