@@ -20,6 +20,12 @@ VALID = json.dumps(
 )
 
 
+@pytest.fixture(autouse=True)
+def no_real_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pacing and backoff must never slow the test suite down."""
+    monkeypatch.setattr("ai_radar.classify.time.sleep", lambda seconds: None)
+
+
 class FakeProvider:
     def __init__(self) -> None:
         self.calls = 0
@@ -159,4 +165,41 @@ def test_eval_command_prints_scores(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert code == 0
     assert "Items: 50" in out
-    assert "Accuracy: 20.0%" in out
+    assert "Accuracy (scored items): 20.0%" in out
+
+
+class RateLimitedProvider:
+    def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
+        raise ProviderError("Gemini API error 429", retryable=True)
+
+
+def test_eval_reports_rate_limit_failures_separately(capsys: pytest.CaptureFixture[str]) -> None:
+    root = FIXTURES.parent.parent
+
+    code = main(
+        [
+            "eval",
+            "--items",
+            str(root / "eval" / "items.jsonl"),
+            "--labels",
+            str(root / "eval" / "labels.jsonl"),
+            "--requests-per-minute",
+            "0",
+        ],
+        provider_factory=lambda model: RateLimitedProvider(),
+    )
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Scored: 0" in out
+    assert "x provider error: Gemini API error 429" in out
+    assert "x skipped: rate limited" in out
+
+
+def test_run_warns_when_rate_limited(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    main(
+        _args(tmp_path, FIXTURES / "items.jsonl", "--requests-per-minute", "0"),
+        provider_factory=lambda model: RateLimitedProvider(),
+    )
+
+    assert "rate limit" in capsys.readouterr().err

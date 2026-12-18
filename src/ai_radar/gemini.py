@@ -36,7 +36,8 @@ class GeminiProvider:
                 model=self._model, contents=user, config=config
             )
         except errors.APIError as exc:
-            raise ProviderError(f"Gemini API error {exc.code}") from exc
+            retryable = exc.code == 429 or exc.code >= 500
+            raise ProviderError(f"Gemini API error {exc.code}", retryable=retryable) from exc
         if not response.text:
             raise ProviderError("empty response from Gemini")
         usage = response.usage_metadata

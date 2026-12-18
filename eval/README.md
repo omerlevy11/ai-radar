@@ -27,6 +27,12 @@ Run it (uses the real model and your `GEMINI_API_KEY`):
 ai-radar eval
 ```
 
-The report prints accuracy, macro F1, per-label precision and recall,
+Calls are paced to 10 requests per minute by default, and rate-limit (429)
+and server errors are retried with backoff. Check your model's free-tier
+limits in Google AI Studio and adjust with `--requests-per-minute`. If the
+daily quota runs out, the run stops early and the remaining items are
+listed as failed.
+
+The report prints accuracy on the items the model actually classified, macro F1, per-label precision and recall,
 every mistake, and the tokens used. Only `label` is scored; `sector` is
 recorded for a later check.
