@@ -5,6 +5,7 @@ http(s) item URLs. A strict Content-Security-Policy blocks scripts and
 remote loads as a second line of defense.
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from html import escape
@@ -79,10 +80,63 @@ li { margin-bottom: 0.75rem; } .reason { color: #444; }
 """
 
 
+_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "the",
+        "of",
+        "to",
+        "for",
+        "in",
+        "on",
+        "with",
+        "by",
+        "at",
+        "from",
+        "has",
+        "have",
+        "had",
+        "is",
+        "are",
+        "was",
+        "were",
+        "it",
+        "its",
+        "this",
+        "that",
+        "as",
+        "be",
+        "been",
+        "new",
+    }
+)
+
+
+def _content_words(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", text.casefold())
+    return {w for w in words if w not in _STOPWORDS}
+
+
+def adds_to_title(reason: str, title: str, threshold: float = 0.8) -> bool:
+    """False when the reason is empty or mostly repeats the title's words."""
+    reason_words = _content_words(reason)
+    if not reason_words:
+        return False
+    overlap = len(reason_words & _content_words(title)) / len(reason_words)
+    return overlap < threshold
+
+
 def _entry_html(entry: BriefingEntry) -> str:
     item, cls = entry.item, entry.classification
     update = '<span class="update">Update:</span> ' if entry.status is StoryStatus.UPDATE else ""
     company = f"<strong>{escape(cls.company)}</strong>: " if cls.company else ""
+    reason = (
+        f'<div class="reason">{escape(cls.reason)}</div>'
+        if adds_to_title(cls.reason, item.title)
+        else ""
+    )
     links = [f'<a href="{escape(str(item.url))}">{escape(item.source)}</a>']
     links += [
         f'<a href="{escape(str(other.url))}">{escape(other.source)}</a>'
@@ -90,7 +144,7 @@ def _entry_html(entry: BriefingEntry) -> str:
     ]
     return (
         f"<li>{update}{company}{escape(item.title)}"
-        f'<div class="reason">{escape(cls.reason)}</div>'
+        f"{reason}"
         f'<div class="sources">Sources: {", ".join(links)}</div></li>'
     )
 

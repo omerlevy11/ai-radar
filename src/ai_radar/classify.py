@@ -40,7 +40,7 @@ class Classification(BaseModel):
 
     label: Label
     importance: Annotated[int, Field(ge=1, le=10)]
-    reason: Annotated[str, Field(min_length=1, max_length=300)]
+    reason: Annotated[str, Field(max_length=300)]
     sector: Sector | None
     company: str | None
 
@@ -89,8 +89,10 @@ Examples:
 
 Return JSON matching the schema:
 - importance: 1 (trivial) to 10 (major industry event).
-- reason: one sentence, based only on what the item says. Do not add facts
-  from your own knowledge.
+- reason: one short sentence with the most important detail from the
+  summary that the title does not already say (who is affected, what is new,
+  a number). Use only what the item says; do not add facts from your own
+  knowledge. If the summary adds nothing beyond the title, return "".
 - sector: the best matching sector, or null if none fits.
 - company: the one company the item is mainly about, exactly as named in the
   item. It must be named in the item's title or summary; never infer a
