@@ -11,6 +11,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
+    "google-genai>=3.11,<4",
     "pydantic>=2.14,<3",
 ]
 
