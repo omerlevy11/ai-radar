@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ai_radar.briefing import BriefingEntry, build_briefing, render_html
 from ai_radar.classify import Classifier, LLMProvider, ProviderError, TokenBudget, TokenUsage
+from ai_radar.evaluate import format_report, load_labels, run_eval
 from ai_radar.gemini import DEFAULT_MODEL, GeminiProvider
 from ai_radar.history import History, StoryStatus
 from ai_radar.items import load_items
@@ -37,6 +38,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument("--price-in-per-million", type=float, default=0.0, metavar="USD")
     run.add_argument("--price-out-per-million", type=float, default=0.0, metavar="USD")
+    ev = sub.add_parser("eval", help="score the classifier against hand-labeled items")
+    ev.add_argument("--items", default="eval/items.jsonl")
+    ev.add_argument("--labels", default="eval/labels.jsonl")
+    ev.add_argument("--model", default=DEFAULT_MODEL, help="Gemini model code")
+    ev.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
     return parser
 
 
@@ -51,6 +57,8 @@ def _usage_lines(usage: TokenUsage, price_in: float, price_out: float) -> list[s
 
 def main(argv: Sequence[str] | None = None, provider_factory: ProviderFactory = _gemini) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "eval":
+        return _eval(args, provider_factory)
     read = load_items(args.input)
     if read.errors:
         print(f"warning: skipped {len(read.errors)} invalid input line(s)", file=sys.stderr)
@@ -97,6 +105,21 @@ def main(argv: Sequence[str] | None = None, provider_factory: ProviderFactory = 
     print(f"Briefing written to {args.out}")
     for line in _usage_lines(usage, args.price_in_per_million, args.price_out_per_million):
         print(line)
+    return 0
+
+
+def _eval(args: argparse.Namespace, provider_factory: ProviderFactory) -> int:
+    items = load_items(args.items)
+    if items.errors:
+        print(f"error: {len(items.errors)} invalid eval item(s)", file=sys.stderr)
+        return 1
+    try:
+        provider = provider_factory(args.model)
+    except ProviderError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    report = run_eval(items.items, load_labels(args.labels), provider, TokenBudget(args.max_tokens))
+    print(format_report(report))
     return 0
 
 
