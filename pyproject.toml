@@ -15,6 +15,9 @@ dependencies = [
     "pydantic>=2.14,<3",
 ]
 
+[project.scripts]
+ai-radar = "ai_radar.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "mypy",
