@@ -165,7 +165,8 @@ def test_eval_command_prints_scores(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert code == 0
     assert "Items: 50" in out
-    assert "Accuracy (scored items): 20.0%" in out
+    # 10 gold new_release items, plus 4 vendor customer stories forced to irrelevant.
+    assert "Accuracy (scored items): 28.0%" in out
 
 
 class RateLimitedProvider:
