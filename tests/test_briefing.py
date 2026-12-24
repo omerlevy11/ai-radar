@@ -153,3 +153,51 @@ def test_page_shows_the_date() -> None:
     html = render_html(build_briefing([], DAY))
 
     assert "2026-12-18" in html
+
+
+def test_stories_over_a_section_cap_are_kept_as_leftovers_by_importance() -> None:
+    entries = [
+        *(_entry(f"t{i}", Label.RISK, 10) for i in range(3)),
+        _entry("edu-kept", Label.SECTOR_NEWS, 5, sector=Sector.EDUCATION),
+        _entry("edu-over", Label.SECTOR_NEWS, 2, sector=Sector.EDUCATION),
+        _entry("rel-kept", Label.NEW_RELEASE, 5),
+        _entry("rel-over", Label.NEW_RELEASE, 4),
+        _entry("noise", Label.IRRELEVANT, 9),
+    ]
+
+    briefing = build_briefing(entries, DAY, per_section=1)
+
+    assert [e.item.id for e in briefing.more] == ["rel-over", "edu-over"]
+
+
+def test_leftover_stories_are_one_line_links_without_reasons() -> None:
+    entries = [
+        *(_entry(f"t{i}", Label.RISK, 10) for i in range(3)),
+        _entry("kept", Label.RISK, 5),
+        _entry("over", Label.RISK, 4, status=StoryStatus.UPDATE),
+    ]
+
+    html = render_html(build_briefing(entries, DAY, per_section=1))
+
+    more = html.split("<h2>More stories</h2>")[1]
+    assert '<a href="https://example.com/over">Title over</a> (Example)' in more
+    assert "Update:" in more
+    assert "Reason over." not in html
+
+
+def test_no_more_stories_section_when_everything_fits() -> None:
+    html = render_html(build_briefing([_entry("a", Label.RISK, 5)], DAY))
+
+    assert "More stories" not in html
+
+
+def test_leftover_story_text_is_escaped() -> None:
+    entries = [
+        *(_entry(f"t{i}", Label.RISK, 10) for i in range(3)),
+        _entry("over", Label.RISK, 4, title="<script>x</script>", source="<b>S</b>"),
+    ]
+
+    html = render_html(build_briefing(entries, DAY, per_section=0))
+
+    assert "&lt;script&gt;x&lt;/script&gt;</a> (&lt;b&gt;S&lt;/b&gt;)" in html
+    assert "<script>" not in html

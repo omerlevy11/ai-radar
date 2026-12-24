@@ -62,8 +62,9 @@ news digest CLI ──JSONL──> ai-radar run ──> briefing.html
    (1 to 10) and a one-line reason. The model's JSON is validated against a
    schema; invalid output or API errors are recorded and the run continues.
 4. **Briefing.** Top three items, then new releases, risks, companies to
-   watch and news by sector, each capped at five. A day with nothing
-   relevant says "Quiet day" instead of padding.
+   watch and news by sector, each capped at five. Relevant stories over a
+   cap are listed as one-line links under "More stories". A day with
+   nothing relevant says "Quiet day" instead of padding.
 
 ## Setup
 
