@@ -19,6 +19,14 @@ def test_eval_data_files_are_consistent() -> None:
     assert [i.id for i in items.items] == [g.id for g in labels]
 
 
+def test_sector_news_gold_labels_name_a_tracked_sector() -> None:
+    """Sector news must fall in one of the seven sectors the briefing tracks."""
+    for line in (ROOT / "eval" / "labels.jsonl").read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        if record["label"] == "sector_news":
+            assert record["sector"] is not None, record["id"]
+
+
 def test_metrics_compute_accuracy_and_per_label_precision_recall() -> None:
     gold = [Label.RISK, Label.RISK, Label.NEW_RELEASE, Label.IRRELEVANT]
     predicted: list[Label | None] = [Label.RISK, Label.NEW_RELEASE, Label.NEW_RELEASE, None]
