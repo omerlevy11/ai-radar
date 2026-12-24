@@ -93,7 +93,8 @@ workflow) to check it.
   could not be classified (Gemini errors, invalid answers or the token
   limit) and the briefing would otherwise be empty or quiet, the run fails
   instead of emailing "Quiet day". feedbrief fails the run only when every
-  feed fails; single failing feeds show only in the run log.
+  feed fails; single failing feeds are named in the briefing's footer, along
+  with the number of stories that could not be classified.
 - **Timing:** GitHub can start scheduled runs late under load, and can
   drop them at busy times; the odd minute (:17) reduces that.
 - **60 days:** GitHub disables scheduled workflows in a public repository

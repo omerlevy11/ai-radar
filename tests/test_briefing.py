@@ -224,3 +224,82 @@ def test_fullest_briefing_stays_under_gmail_clipping_limit() -> None:
 
     # Gmail hides everything past about 102 KB behind a "Message clipped" link.
     assert len(html.encode()) < 100_000
+
+
+def test_stories_over_a_section_cap_are_kept_as_leftovers_by_importance() -> None:
+    entries = [
+        *(_entry(f"t{i}", Label.RISK, 10) for i in range(3)),
+        _entry("edu-kept", Label.SECTOR_NEWS, 5, sector=Sector.EDUCATION),
+        _entry("edu-over", Label.SECTOR_NEWS, 2, sector=Sector.EDUCATION),
+        _entry("rel-kept", Label.NEW_RELEASE, 5),
+        _entry("rel-over", Label.NEW_RELEASE, 4),
+        _entry("noise", Label.IRRELEVANT, 9),
+    ]
+
+    briefing = build_briefing(entries, DAY, per_section=1)
+
+    assert [e.item.id for e in briefing.more] == ["rel-over", "edu-over"]
+
+
+def test_leftover_stories_are_one_line_links_without_reasons() -> None:
+    entries = [
+        *(_entry(f"t{i}", Label.RISK, 10) for i in range(3)),
+        _entry("kept", Label.RISK, 5),
+        _entry("over", Label.RISK, 4, status=StoryStatus.UPDATE),
+    ]
+
+    html = render_html(build_briefing(entries, DAY, per_section=1))
+
+    more = html.split("More stories</h2>")[1]
+    assert '<a href="https://example.com/over">Title over</a> (Example)' in more
+    assert 'class="update"' in more
+    assert "Reason over." not in html
+
+
+def test_no_more_stories_section_when_everything_fits() -> None:
+    html = render_html(build_briefing([_entry("a", Label.RISK, 5)], DAY))
+
+    assert "More stories" not in html
+
+
+def test_leftover_story_text_is_escaped() -> None:
+    entries = [
+        *(_entry(f"t{i}", Label.RISK, 10) for i in range(3)),
+        _entry("over", Label.RISK, 4, title="<script>x</script>", source="<b>S</b>"),
+    ]
+
+    html = render_html(build_briefing(entries, DAY, per_section=0))
+
+    assert "&lt;script&gt;x&lt;/script&gt;</a> (&lt;b&gt;S&lt;/b&gt;)" in html
+    assert "<script>" not in html
+
+
+def test_header_count_includes_leftover_stories() -> None:
+    entries = [_entry(f"r{i}", Label.NEW_RELEASE, 5) for i in range(12)]
+
+    html = render_html(build_briefing(entries, DAY))
+
+    assert "12 stories" in html
+
+
+def _many_leftovers(count: int) -> str:
+    title = "A long headline about artificial intelligence " * 3
+    entries = [_entry(f"r{i}", Label.NEW_RELEASE, 5, title=title) for i in range(count)]
+    return render_html(build_briefing(entries, DAY))
+
+
+def test_leftovers_that_would_make_gmail_clip_the_email_are_counted_instead() -> None:
+    html = _many_leftovers(1000)
+
+    more = html.split("More stories</h2>")[1]
+    listed = more.count("<a href=")
+    assert len(html.encode()) < 100_000
+    assert listed > 0
+    assert f"{1000 - 8 - listed} more stories did not fit in this email." in more
+
+
+def test_no_cut_note_when_every_leftover_fits() -> None:
+    html = _many_leftovers(20)
+
+    assert html.split("More stories</h2>")[1].count("<a href=") == 12
+    assert "did not fit" not in html

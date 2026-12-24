@@ -62,8 +62,11 @@ news digest CLI ──JSONL──> ai-radar run ──> briefing.html
    (1 to 10) and a one-line reason. The model's JSON is validated against a
    schema; invalid output or API errors are recorded and the run continues.
 4. **Briefing.** Top three items, then new releases, risks, companies to
-   watch and news by sector, each capped at five. A day with nothing
-   relevant says "Quiet day" instead of padding.
+   watch and news by sector, each capped at five. Relevant stories over a
+   cap are listed as one-line links under "More stories". If those links
+   would make the email long enough for Gmail to clip it, the list says how
+   many were left out. A day with
+   nothing relevant says "Quiet day" instead of padding.
 
 ## Setup
 
@@ -88,6 +91,7 @@ Useful options (`ai-radar run --help` for all):
 | `--model` | `gemini-3.5-flash-lite` | Gemini model code |
 | `--max-tokens` | `200000` | Stop calling the model after this many tokens in a run |
 | `--requests-per-minute` | `10` | Pace calls to stay inside free-tier limits |
+| `--feed-errors` | none | feedbrief's saved error output; failed feeds are named in the briefing's footer |
 | `--email-to` | none | Also email the briefing to this address (repeatable) |
 
 ### Email delivery

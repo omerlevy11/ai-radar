@@ -16,6 +16,8 @@ from ai_radar.items import NewsItem
 
 TOP_COUNT = 3
 DEFAULT_PER_SECTION = 5
+# Gmail clips an email at about 102 KB; the rest is room for styles, header and markup.
+MAX_BODY_BYTES = 90_000
 
 SECTOR_NAMES: dict[Sector | None, str] = {
     Sector.HEALTHCARE_BIOTECH: "Healthcare and biotech",
@@ -44,6 +46,8 @@ class Briefing:
     risks: list[BriefingEntry] = field(default_factory=list)
     companies: list[BriefingEntry] = field(default_factory=list)
     sectors: dict[Sector | None, list[BriefingEntry]] = field(default_factory=dict)
+    # Relevant stories over a section's cap, most important first.
+    more: list[BriefingEntry] = field(default_factory=list)
 
     @property
     def quiet(self) -> bool:
@@ -51,8 +55,16 @@ class Briefing:
 
     @property
     def story_count(self) -> int:
-        sections = [self.top, self.new_releases, self.risks, self.companies]
+        sections = [self.top, self.new_releases, self.risks, self.companies, self.more]
         return sum(len(s) for s in [*sections, *self.sectors.values()])
+
+
+@dataclass(frozen=True)
+class RunNotes:
+    """What went wrong in a run that still produced a briefing."""
+
+    failed_feeds: list[str] = field(default_factory=list)
+    unclassified: int = 0
 
 
 def build_briefing(
@@ -71,8 +83,7 @@ def build_briefing(
             bucket = briefing.companies
         else:
             bucket = briefing.sectors.setdefault(entry.classification.sector, [])
-        if len(bucket) < per_section:
-            bucket.append(entry)
+        (bucket if len(bucket) < per_section else briefing.more).append(entry)
     return briefing
 
 
@@ -109,6 +120,7 @@ body { margin: 0; padding: 0; background-color: #dfe8ea; }
 .dot-risks { background-color: #c8402f; }
 .dot-companies { background-color: #7a5bb5; }
 .dot-sectors { background-color: #3d8b57; }
+.dot-leftovers { background-color: #8a9aa0; }
 .section ul { list-style: none; margin: 0; padding: 0; }
 .section li { margin: 0 0 20px; padding: 0; }
 .title { font-size: 17px; line-height: 1.35; font-weight: 600; }
@@ -188,10 +200,14 @@ def adds_to_title(reason: str, title: str, threshold: float = 0.8) -> bool:
     return overlap < threshold
 
 
+def _update_mark(entry: BriefingEntry) -> str:
+    return '<span class="update">Update</span>' if entry.status is StoryStatus.UPDATE else ""
+
+
 def _entry_html(entry: BriefingEntry) -> str:
     item, cls = entry.item, entry.classification
     url = escape(str(item.url))
-    update = '<span class="update">Update</span>' if entry.status is StoryStatus.UPDATE else ""
+    update = _update_mark(entry)
     company = f'<span class="company">{escape(cls.company)}</span>' if cls.company else ""
     about = f"<div>{update}{company}</div>" if update or company else ""
     reason = (
@@ -237,6 +253,31 @@ def _sectors_section(sectors: dict[Sector | None, list[BriefingEntry]]) -> str:
     return _section_html("Sectors", "sectors", content)
 
 
+def _more_section(entries: list[BriefingEntry], room: int) -> str:
+    """One line per story, so the section stays quick to scan.
+
+    Lists stories until `room` bytes are used, then counts the rest.
+    """
+    if not entries:
+        return ""
+    lines: list[str] = []
+    for entry in entries:
+        line = (
+            f"<li>{_update_mark(entry)}"
+            f'<a href="{escape(str(entry.item.url))}">{escape(entry.item.title)}</a>'
+            f" ({escape(entry.item.source)})</li>"
+        )
+        room -= len(line.encode())
+        if room < 0:
+            break
+        lines.append(line)
+    left_out = len(entries) - len(lines)
+    if left_out:
+        noun = "story" if left_out == 1 else "stories"
+        lines.append(f"<li>{left_out} more {noun} did not fit in this email.</li>")
+    return _section_html("More stories", "leftovers", f'<ul class="more">{"".join(lines)}</ul>')
+
+
 def _header(briefing: Briefing) -> str:
     day = f"{briefing.day:%A, %B} {briefing.day.day}, {briefing.day.year}"
     count = briefing.story_count
@@ -248,7 +289,25 @@ def _header(briefing: Briefing) -> str:
     )
 
 
-def render_html(briefing: Briefing) -> str:
+def _run_notes_footer(notes: RunNotes) -> str:
+    lines = []
+    if notes.failed_feeds:
+        count = len(notes.failed_feeds)
+        noun = "feed" if count == 1 else "feeds"
+        lines.append(f"{count} {noun} could not be read: {', '.join(notes.failed_feeds)}.")
+    if notes.unclassified:
+        noun = "story" if notes.unclassified == 1 else "stories"
+        lines.append(
+            f"{notes.unclassified} {noun} could not be classified and will be retried next run."
+        )
+    if not lines:
+        return ""
+    items = "".join(f"<li>{escape(line)}</li>" for line in lines)
+    return f'<footer class="run-notes"><ul>{items}</ul></footer>'
+
+
+def render_html(briefing: Briefing, notes: RunNotes | None = None) -> str:
+    footer = _run_notes_footer(notes or RunNotes())
     if briefing.quiet:
         body = '<p class="quiet">Quiet day: nothing important to report.</p>'
     else:
@@ -260,6 +319,8 @@ def render_html(briefing: Briefing) -> str:
             _sectors_section(briefing.sectors),
         ]
         body = "".join(parts)
+        room = MAX_BODY_BYTES - len((body + footer).encode())
+        body += _more_section(briefing.more, room)
     return (
         "<!DOCTYPE html>\n"
         '<html lang="en"><head><meta charset="utf-8">'
@@ -267,6 +328,7 @@ def render_html(briefing: Briefing) -> str:
         '<meta http-equiv="Content-Security-Policy" '
         "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
         f"<title>AI Radar {briefing.day.isoformat()}</title><style>{_STYLE}</style></head>"
-        f'<body><div class="page"><div class="sheet">{_header(briefing)}{body}</div></div>'
+        f'<body><div class="page"><div class="sheet">{_header(briefing)}{body}'
+        f"{footer}</div></div>"
         "</body></html>\n"
     )
