@@ -67,11 +67,21 @@ class RunNotes:
     unclassified: int = 0
 
 
+def _outlet_count(item: NewsItem) -> int:
+    """Distinct sites that report the story; two feeds of one site count once."""
+    urls = [item.url, *(other.url for other in item.also_reported_by)]
+    return len({(url.host or "").removeprefix("www.") for url in urls})
+
+
 def build_briefing(
     entries: list[BriefingEntry], day: date, per_section: int = DEFAULT_PER_SECTION
 ) -> Briefing:
     relevant = [e for e in entries if e.classification.label is not Label.IRRELEVANT]
-    ranked = sorted(relevant, key=lambda e: e.classification.importance, reverse=True)
+    ranked = sorted(
+        relevant,
+        key=lambda e: (e.classification.importance, _outlet_count(e.item)),
+        reverse=True,
+    )
     briefing = Briefing(day=day, top=ranked[:TOP_COUNT])
     for entry in ranked[TOP_COUNT:]:
         label = entry.classification.label
