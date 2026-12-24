@@ -98,3 +98,20 @@ jobs:
           AI_RADAR_EMAIL_TO: ${{ secrets.AI_RADAR_EMAIL_TO }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python -m ai_radar.notify_failure
+
+  # GitHub disables scheduled workflows in public repos after 60 days with
+  # no repository activity. Re-enabling this workflow through the API each
+  # day is reported to reset that counter without filler commits; GitHub
+  # does not document it. See docs/schedule.md.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Re-enable this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh api -X PUT "repos/${REPO}/actions/workflows/daily-briefing.yml/enable"

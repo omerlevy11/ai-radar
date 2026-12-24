@@ -98,6 +98,10 @@ workflow) to check it.
   drop them at busy times; the odd minute (:17) reduces that.
 - **60 days:** GitHub disables scheduled workflows in a public repository
   after 60 days without repository activity (commits, merges). A disabled
-  schedule sends no notice and no briefing. Re-enable it from the Actions
-  tab or with `gh workflow enable daily-briefing.yml`.
+  schedule sends no notice and no briefing. To prevent that without filler
+  commits, a small `keepalive` job re-enables the workflow through the API
+  on every scheduled run. GitHub does not document that this resets the
+  60-day counter; community keep-alive tools rely on it. If the schedule is
+  ever disabled anyway, re-enable it from the Actions tab or with
+  `gh workflow enable daily-briefing.yml`.
 - **Main only:** the job runs only on `main`, whose cache holds the history.
