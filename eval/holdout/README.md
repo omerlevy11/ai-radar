@@ -31,3 +31,22 @@ Limits:
   misses on the main set were lab blog posts, so this set under-tests them.
 - **Trimmed summaries.** 13 long summaries were cut to 166 characters (the
   longest in the main set). The two Google Research items repeat the title.
+
+## Comparing two prompts
+
+Fixed before any results are seen, so the comparison stays fair:
+
+1. Labels for any new held-out items are written and committed before
+   either prompt is run on them. The set needs at least 5 `sector_news`
+   items before it can judge a sector change.
+2. Run `ai-radar eval` on the held-out set for `main` and for the
+   candidate branch, with the same model, the same `--requests-per-minute`
+   and on the same day. Run each twice and use the mean, since model
+   output varies between runs.
+3. Adopt the candidate only if its mean macro F1 is at least 0.03 higher
+   than `main`'s, its accuracy is not lower, and its `sector_news` recall
+   is not lower.
+4. No prompt edits in response to held-out results. A new attempt needs a
+   fresh batch of held-out items.
+
+The main 50-item set is reported too, for information only.
