@@ -215,6 +215,9 @@ class RecordingMailer:
         if self.error is not None:
             raise self.error
 
+    def factory(self) -> "RecordingMailer":
+        return self
+
 
 def test_run_emails_briefing_when_recipients_given(tmp_path: Path) -> None:
     mailer = RecordingMailer()
@@ -222,7 +225,7 @@ def test_run_emails_briefing_when_recipients_given(tmp_path: Path) -> None:
         tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com", "--email-to", "b@x.com"
     )
 
-    code = main(argv, provider_factory=_factory(FakeProvider()), mailer=mailer)
+    code = main(argv, provider_factory=_factory(FakeProvider()), mailer_factory=mailer.factory)
 
     assert code == 0
     ((html, recipients),) = mailer.calls
@@ -230,29 +233,61 @@ def test_run_emails_briefing_when_recipients_given(tmp_path: Path) -> None:
     assert html == (tmp_path / "briefing.html").read_text(encoding="utf-8")
 
 
-def test_run_does_not_email_without_recipients(tmp_path: Path) -> None:
-    mailer = RecordingMailer()
+def test_run_does_not_load_mail_settings_without_recipients(tmp_path: Path) -> None:
+    def factory() -> RecordingMailer:
+        raise AssertionError("mail settings must not be loaded")
 
     code = main(
         _args(tmp_path, FIXTURES / "items.jsonl"),
         provider_factory=_factory(FakeProvider()),
-        mailer=mailer,
+        mailer_factory=factory,
     )
 
     assert code == 0
-    assert mailer.calls == []
 
 
-def test_run_reports_email_failure_but_keeps_file(
+def test_run_fails_fast_on_bad_mail_settings(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     from ai_radar.mailer import MailError
 
-    mailer = RecordingMailer(MailError("missing AI_RADAR_SMTP_HOST"))
+    def factory() -> RecordingMailer:
+        raise MailError("missing environment variable AI_RADAR_SMTP_HOST")
+
+    provider = FakeProvider()
     argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
 
-    code = main(argv, provider_factory=_factory(FakeProvider()), mailer=mailer)
+    code = main(argv, provider_factory=_factory(provider), mailer_factory=factory)
+
+    assert code == 1
+    assert provider.calls == 0
+    assert not (tmp_path / "history.sqlite").exists()
+    assert not (tmp_path / "briefing.html").exists()
+    assert "AI_RADAR_SMTP_HOST" in capsys.readouterr().err
+
+
+def test_run_reports_send_failure_but_keeps_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from ai_radar.mailer import MailError
+
+    mailer = RecordingMailer(MailError("could not send email via smtp.example.com:587"))
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+
+    code = main(argv, provider_factory=_factory(FakeProvider()), mailer_factory=mailer.factory)
 
     assert code == 1
     assert (tmp_path / "briefing.html").exists()
-    assert "missing AI_RADAR_SMTP_HOST" in capsys.readouterr().err
+    assert "could not send email" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("address", ["", "   ", "not-an-address"])
+def test_run_rejects_blank_or_invalid_recipient(tmp_path: Path, address: str) -> None:
+    provider = FakeProvider()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", address)
+
+    with pytest.raises(SystemExit) as info:
+        main(argv, provider_factory=_factory(provider), mailer_factory=RecordingMailer().factory)
+
+    assert info.value.code == 2
+    assert provider.calls == 0

@@ -103,9 +103,14 @@ from environment variables only:
 | `AI_RADAR_SMTP_PASSWORD` | yes | for Gmail, an app password (needs 2-step verification) |
 | `AI_RADAR_EMAIL_FROM` | no (the user) | sender address |
 
-The briefing file is always written first. If sending fails, the run exits
-with code 1 and the error names the server and error type, never the
-password.
+Use port 587 (STARTTLS); port 465 (implicit TLS) is not supported. All
+recipients share one `To:` header, so they see each other's addresses.
+
+Missing or invalid settings stop the run before any model call. The
+briefing file is always written before sending. If sending fails, the run
+exits with code 1 and the error names the server and error type, never the
+password. Stories from a failed send are already in history and are not
+emailed again on the next run; read them in the file.
 
 For a daily run with Windows Task Scheduler or cron, see
 [docs/schedule.md](docs/schedule.md).

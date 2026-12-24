@@ -29,15 +29,17 @@ class FakeSMTP:
         self.events.append("quit")
 
     def starttls(self, context: ssl.SSLContext) -> None:
-        assert isinstance(context, ssl.SSLContext)
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert context.check_hostname
         self.events.append("starttls")
 
     def login(self, user: str, password: str) -> None:
         self.events.append(f"login {user}")
 
-    def send_message(self, message: EmailMessage) -> None:
+    def send_message(self, message: EmailMessage) -> dict[str, tuple[int, bytes]]:
         self.events.append("send")
         self.sent.append(message)
+        return {}
 
 
 @pytest.fixture(autouse=True)
@@ -70,9 +72,24 @@ def test_settings_from_env_names_missing_variable(missing: str) -> None:
         SmtpSettings.from_env(env)
 
 
-def test_settings_from_env_rejects_bad_port() -> None:
+@pytest.mark.parametrize("port", ["smtp", "\u00b2", "0", "70000", "-1"])
+def test_settings_from_env_rejects_bad_port(port: str) -> None:
     with pytest.raises(MailError, match="AI_RADAR_SMTP_PORT"):
-        SmtpSettings.from_env({**ENV, "AI_RADAR_SMTP_PORT": "smtp"})
+        SmtpSettings.from_env({**ENV, "AI_RADAR_SMTP_PORT": port})
+
+
+def test_settings_keep_password_spaces() -> None:
+    settings = SmtpSettings.from_env({**ENV, "AI_RADAR_SMTP_PASSWORD": " pass word "})
+
+    assert settings.password == " pass word "  # noqa: S105 - test value
+
+
+@pytest.mark.parametrize("name", ["AI_RADAR_SMTP_USER", "AI_RADAR_SMTP_PASSWORD"])
+def test_settings_reject_non_ascii_credentials_without_echoing_them(name: str) -> None:
+    with pytest.raises(MailError, match=name) as info:
+        SmtpSettings.from_env({**ENV, name: "s\u00e9cret"})
+
+    assert "s\u00e9cret" not in str(info.value)
 
 
 def test_settings_repr_hides_password() -> None:
@@ -123,3 +140,48 @@ def test_send_wraps_smtp_errors_without_leaking_password() -> None:
 
     assert "app-password" not in str(info.value)
     assert "OSError" in str(info.value)
+
+
+def test_send_never_logs_in_when_server_lacks_starttls() -> None:
+    import smtplib
+
+    class NoTLS(FakeSMTP):
+        def starttls(self, context: ssl.SSLContext) -> None:
+            raise smtplib.SMTPNotSupportedError("STARTTLS extension not supported by server.")
+
+    settings = SmtpSettings.from_env(ENV)
+    message = build_message("<p></p>", date(2026, 12, 24), settings.sender, ["you@example.com"])
+
+    with pytest.raises(MailError):
+        send(message, settings, smtp_factory=NoTLS)
+
+    assert not any(e.startswith("login") for e in FakeSMTP.instances[0].events)
+
+
+def test_send_wraps_unicode_errors_without_leaking_password() -> None:
+    class Unicode(FakeSMTP):
+        def login(self, user: str, password: str) -> None:
+            password.encode("ascii")
+            raise UnicodeEncodeError("ascii", password, 0, 1, "ordinal not in range")
+
+    settings = SmtpSettings.from_env(ENV)
+    message = build_message("<p></p>", date(2026, 12, 24), settings.sender, ["you@example.com"])
+
+    with pytest.raises(MailError) as info:
+        send(message, settings, smtp_factory=Unicode)
+
+    assert "app-password" not in str(info.value)
+
+
+def test_send_reports_refused_recipients() -> None:
+    class Refusing(FakeSMTP):
+        def send_message(self, message: EmailMessage) -> dict[str, tuple[int, bytes]]:
+            return {"b@example.com": (550, b"no such user")}
+
+    settings = SmtpSettings.from_env(ENV)
+    message = build_message(
+        "<p></p>", date(2026, 12, 24), settings.sender, ["a@example.com", "b@example.com"]
+    )
+
+    with pytest.raises(MailError, match="b@example.com"):
+        send(message, settings, smtp_factory=Refusing)

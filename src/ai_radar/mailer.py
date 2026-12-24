@@ -37,10 +37,15 @@ class SmtpSettings:
 
         host = required("AI_RADAR_SMTP_HOST")
         user = required("AI_RADAR_SMTP_USER")
-        password = required("AI_RADAR_SMTP_PASSWORD")
+        required("AI_RADAR_SMTP_PASSWORD")
+        password = env["AI_RADAR_SMTP_PASSWORD"]  # spaces can be part of a password
+        for name, value in (("AI_RADAR_SMTP_USER", user), ("AI_RADAR_SMTP_PASSWORD", password)):
+            if not value.isascii():
+                # smtplib encodes credentials as ASCII; never echo the value back.
+                raise MailError(f"{name} must contain only ASCII characters")
         raw_port = env.get("AI_RADAR_SMTP_PORT", "").strip() or str(DEFAULT_PORT)
-        if not raw_port.isdigit():
-            raise MailError("AI_RADAR_SMTP_PORT must be a number")
+        if not (raw_port.isascii() and raw_port.isdigit() and 1 <= int(raw_port) <= 65535):
+            raise MailError("AI_RADAR_SMTP_PORT must be a number from 1 to 65535")
         sender = env.get("AI_RADAR_EMAIL_FROM", "").strip() or user
         return cls(host=host, port=int(raw_port), user=user, password=password, sender=sender)
 
@@ -65,9 +70,11 @@ def send(
         with smtp_factory(settings.host, settings.port, timeout=TIMEOUT_SECONDS) as smtp:
             smtp.starttls(context=ssl.create_default_context())
             smtp.login(settings.user, settings.password)
-            smtp.send_message(message)
-    except (smtplib.SMTPException, OSError) as exc:
+            refused = smtp.send_message(message)
+    except (smtplib.SMTPException, OSError, ValueError) as exc:
         # Report only the error type: some servers echo credentials back in error text.
         raise MailError(
             f"could not send email via {settings.host}:{settings.port} ({type(exc).__name__})"
         ) from None
+    if refused:
+        raise MailError(f"server refused recipient(s): {', '.join(sorted(refused))}")

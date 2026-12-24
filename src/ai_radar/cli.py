@@ -28,15 +28,28 @@ RPM_HELP = "space model calls to stay under this rate; 0 disables pacing (defaul
 
 ProviderFactory = Callable[[str], LLMProvider]
 Mailer = Callable[[str, list[str], date], None]
+MailerFactory = Callable[[], Mailer]
 
 
 def _gemini(model: str) -> LLMProvider:
     return GeminiProvider.from_env(model)
 
 
-def _smtp_mailer(html: str, recipients: list[str], day: date) -> None:
+def _smtp_mailer() -> Mailer:
+    """Load SMTP settings now, so a bad setting fails before any model call."""
     settings = SmtpSettings.from_env(os.environ)
-    send(build_message(html, day, settings.sender, recipients), settings)
+
+    def mail(html: str, recipients: list[str], day: date) -> None:
+        send(build_message(html, day, settings.sender, recipients), settings)
+
+    return mail
+
+
+def _address(value: str) -> str:
+    address = value.strip()
+    if "@" not in address:
+        raise argparse.ArgumentTypeError(f"not an email address: {value!r}")
+    return address
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -60,6 +73,7 @@ def _parser() -> argparse.ArgumentParser:
         "--email-to",
         action="append",
         default=[],
+        type=_address,
         metavar="ADDRESS",
         help="also email the briefing to this address (repeatable; SMTP settings from env)",
     )
@@ -84,11 +98,18 @@ def _usage_lines(usage: TokenUsage, price_in: float, price_out: float) -> list[s
 def main(
     argv: Sequence[str] | None = None,
     provider_factory: ProviderFactory = _gemini,
-    mailer: Mailer = _smtp_mailer,
+    mailer_factory: MailerFactory = _smtp_mailer,
 ) -> int:
     args = _parser().parse_args(argv)
     if args.command == "eval":
         return _eval(args, provider_factory)
+    mailer: Mailer | None = None
+    if args.email_to:
+        try:
+            mailer = mailer_factory()
+        except MailError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
     read = load_items(args.input)
     if read.errors:
         print(f"warning: skipped {len(read.errors)} invalid input line(s)", file=sys.stderr)
@@ -147,13 +168,13 @@ def main(
     print(f"Briefing written to {args.out}")
     for line in _usage_lines(usage, args.price_in_per_million, args.price_out_per_million):
         print(line)
-    if args.email_to:
+    if mailer is not None:
         try:
             mailer(html, args.email_to, briefing.day)
         except MailError as exc:
             print(f"error: email not sent: {exc}", file=sys.stderr)
             return 1
-        print(f"Briefing emailed to {len(args.email_to)} recipient(s)")
+        print(f"Briefing emailed to {', '.join(args.email_to)}")
     return 0
 
 
