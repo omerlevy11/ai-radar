@@ -1,9 +1,10 @@
 """Command line entry point: ai-radar run."""
 
 import argparse
+import os
 import sys
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from ai_radar.briefing import BriefingEntry, build_briefing, render_html
@@ -19,16 +20,23 @@ from ai_radar.evaluate import format_report, load_labels, run_eval
 from ai_radar.gemini import DEFAULT_MODEL, GeminiProvider
 from ai_radar.history import History, StoryStatus
 from ai_radar.items import load_items
+from ai_radar.mailer import MailError, SmtpSettings, build_message, send
 
 DEFAULT_MAX_TOKENS = 200_000
 DEFAULT_RPM = 10.0
 RPM_HELP = "space model calls to stay under this rate; 0 disables pacing (default 10)"
 
 ProviderFactory = Callable[[str], LLMProvider]
+Mailer = Callable[[str, list[str], date], None]
 
 
 def _gemini(model: str) -> LLMProvider:
     return GeminiProvider.from_env(model)
+
+
+def _smtp_mailer(html: str, recipients: list[str], day: date) -> None:
+    settings = SmtpSettings.from_env(os.environ)
+    send(build_message(html, day, settings.sender, recipients), settings)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -48,6 +56,13 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--requests-per-minute", type=float, default=DEFAULT_RPM, help=RPM_HELP)
     run.add_argument("--price-in-per-million", type=float, default=0.0, metavar="USD")
     run.add_argument("--price-out-per-million", type=float, default=0.0, metavar="USD")
+    run.add_argument(
+        "--email-to",
+        action="append",
+        default=[],
+        metavar="ADDRESS",
+        help="also email the briefing to this address (repeatable; SMTP settings from env)",
+    )
     ev = sub.add_parser("eval", help="score the classifier against hand-labeled items")
     ev.add_argument("--items", default="eval/items.jsonl")
     ev.add_argument("--labels", default="eval/labels.jsonl")
@@ -66,7 +81,11 @@ def _usage_lines(usage: TokenUsage, price_in: float, price_out: float) -> list[s
     ]
 
 
-def main(argv: Sequence[str] | None = None, provider_factory: ProviderFactory = _gemini) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    provider_factory: ProviderFactory = _gemini,
+    mailer: Mailer = _smtp_mailer,
+) -> int:
     args = _parser().parse_args(argv)
     if args.command == "eval":
         return _eval(args, provider_factory)
@@ -120,13 +139,21 @@ def main(argv: Sequence[str] | None = None, provider_factory: ProviderFactory = 
                 history.record(result.item, seen_at=now)
 
         briefing = build_briefing(entries, datetime.now(UTC).date())
-        Path(args.out).write_text(render_html(briefing), encoding="utf-8")
+        html = render_html(briefing)
+        Path(args.out).write_text(html, encoding="utf-8")
     finally:
         history.close()
 
     print(f"Briefing written to {args.out}")
     for line in _usage_lines(usage, args.price_in_per_million, args.price_out_per_million):
         print(line)
+    if args.email_to:
+        try:
+            mailer(html, args.email_to, briefing.day)
+        except MailError as exc:
+            print(f"error: email not sent: {exc}", file=sys.stderr)
+            return 1
+        print(f"Briefing emailed to {len(args.email_to)} recipient(s)")
     return 0
 
 

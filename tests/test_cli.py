@@ -203,3 +203,56 @@ def test_run_warns_when_rate_limited(tmp_path: Path, capsys: pytest.CaptureFixtu
     )
 
     assert "rate limit" in capsys.readouterr().err
+
+
+class RecordingMailer:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.calls: list[tuple[str, list[str]]] = []
+        self.error = error
+
+    def __call__(self, html: str, recipients: list[str], day: object) -> None:
+        self.calls.append((html, recipients))
+        if self.error is not None:
+            raise self.error
+
+
+def test_run_emails_briefing_when_recipients_given(tmp_path: Path) -> None:
+    mailer = RecordingMailer()
+    argv = _args(
+        tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com", "--email-to", "b@x.com"
+    )
+
+    code = main(argv, provider_factory=_factory(FakeProvider()), mailer=mailer)
+
+    assert code == 0
+    ((html, recipients),) = mailer.calls
+    assert recipients == ["a@example.com", "b@x.com"]
+    assert html == (tmp_path / "briefing.html").read_text(encoding="utf-8")
+
+
+def test_run_does_not_email_without_recipients(tmp_path: Path) -> None:
+    mailer = RecordingMailer()
+
+    code = main(
+        _args(tmp_path, FIXTURES / "items.jsonl"),
+        provider_factory=_factory(FakeProvider()),
+        mailer=mailer,
+    )
+
+    assert code == 0
+    assert mailer.calls == []
+
+
+def test_run_reports_email_failure_but_keeps_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from ai_radar.mailer import MailError
+
+    mailer = RecordingMailer(MailError("missing AI_RADAR_SMTP_HOST"))
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+
+    code = main(argv, provider_factory=_factory(FakeProvider()), mailer=mailer)
+
+    assert code == 1
+    assert (tmp_path / "briefing.html").exists()
+    assert "missing AI_RADAR_SMTP_HOST" in capsys.readouterr().err

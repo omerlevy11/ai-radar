@@ -88,6 +88,24 @@ Useful options (`ai-radar run --help` for all):
 | `--model` | `gemini-3.5-flash-lite` | Gemini model code |
 | `--max-tokens` | `200000` | Stop calling the model after this many tokens in a run |
 | `--requests-per-minute` | `10` | Pace calls to stay inside free-tier limits |
+| `--email-to` | none | Also email the briefing to this address (repeatable) |
+
+### Email delivery
+
+`--email-to` sends the same HTML page by SMTP with STARTTLS. Settings come
+from environment variables only:
+
+| Variable | Required | Example |
+|---|---|---|
+| `AI_RADAR_SMTP_HOST` | yes | `smtp.gmail.com` |
+| `AI_RADAR_SMTP_PORT` | no (587) | `587` |
+| `AI_RADAR_SMTP_USER` | yes | your mail address |
+| `AI_RADAR_SMTP_PASSWORD` | yes | for Gmail, an app password (needs 2-step verification) |
+| `AI_RADAR_EMAIL_FROM` | no (the user) | sender address |
+
+The briefing file is always written first. If sending fails, the run exits
+with code 1 and the error names the server and error type, never the
+password.
 
 For a daily run with Windows Task Scheduler or cron, see
 [docs/schedule.md](docs/schedule.md).
@@ -157,7 +175,7 @@ debatable, so part of this gap is the labels, not the model.
 - **Reasons often restate the headline.** With only a title or one
   sentence of input, the one-line reason adds little. Richer summaries from
   the digest CLI would help.
-- **English, local only.** One HTML page on disk; email delivery is planned.
+- **English only.** One HTML page on disk, optionally emailed over SMTP.
 
 ## Security
 
@@ -167,6 +185,8 @@ no tools. All item text and model output is HTML-escaped, links must be
 http(s), and the page's Content-Security-Policy blocks scripts and remote
 loads. A test feeds a prompt-injection item through the pipeline. The API
 key is read from the `GEMINI_API_KEY` environment variable and never logged.
+The SMTP password is read from `AI_RADAR_SMTP_PASSWORD`, is hidden from the
+settings' repr, and is left out of error messages.
 
 ## Development
 
