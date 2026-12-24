@@ -134,16 +134,17 @@ project's feeds (see [eval/README.md](eval/README.md)).
 |---|---|---|---|---|---|
 | 2026-12-18 | first version | 50 / 50 | 46.0% | 0.47 | 0.21 |
 | 2026-12-18 | tightened (#10) | 50 / 50 | 74.0% | 0.73 | 0.96 |
+| 2026-12-24 | quality fixes (#12, #13, #14) | 50 / 50 | 74.0% | 0.68 | 1.00 |
 
-Per label, current prompt:
+Per label, current code (2026-12-24 run):
 
 | Label | Precision | Recall | Support |
 |---|---|---|---|
-| new_release | 0.88 | 0.70 | 10 |
-| risk | 0.75 | 0.75 | 4 |
+| new_release | 0.89 | 0.80 | 10 |
+| risk | 0.67 | 0.50 | 4 |
 | company | 1.00 | 1.00 | 2 |
-| sector_news | 0.67 | 0.20 | 10 |
-| irrelevant | 0.70 | 0.96 | 24 |
+| sector_news | 1.00 | 0.10 | 10 |
+| irrelevant | 0.69 | 1.00 | 24 |
 
 The first prompt rarely chose `irrelevant`: vendor case studies went to
 `sector_news`, and small library releases and research posts went to
@@ -158,6 +159,13 @@ congestion, flood forecasting, a chip export policy, a vendor supplier post,
 and a model-for-scientists post) have gold labels that are themselves
 debatable, so part of this gap is the labels, not the model.
 
+The quality fixes (company grounding, a URL rule for vendor customer
+stories, and reasons that must add a detail) left accuracy at 74.0% and
+lowered macro F1 to 0.68. `sector_news` recall fell to 0.10: 7 of its 9
+misses were labeled `irrelevant`. Each per-label change is one or two
+items, so some of it may be noise. The vendor URL rule was motivated by an
+eval miss, so it also makes this set slightly optimistic.
+
 ## Known limits
 
 - **Small eval set.** 50 items, with only 4 `risk` and 2 `company`
@@ -171,15 +179,15 @@ debatable, so part of this gap is the labels, not the model.
 - **Free-tier limits.** Google sets and can change the free tier's rate
   limits and terms. Free-tier inputs may be used by Google to improve its
   products; AI Radar only sends public news text.
-- **Weak company extraction.** The company field can name the wrong
-  entity. In the sample, a story about Indian VC funding in general is
-  listed under "Copperhead", a startup mentioned only as an example.
-- **Some vendor case studies still get through.** A customer story about
-  an AI code-review rollout appears under a sector, although the eval rules
-  treat such posts as irrelevant.
-- **Reasons often restate the headline.** With only a title or one
-  sentence of input, the one-line reason adds little. Richer summaries from
-  the digest CLI would help.
+- **Sector news is under-detected.** Most sector stories are labeled
+  `irrelevant` (recall 0.10), so the sector sections are often empty.
+- **Company extraction is partly prompt-based.** Code drops a company the
+  item never names. A company that is named but only as an example (like
+  "Copperhead" in the sample) is excluded by the prompt alone.
+- **Vendor case studies are caught by URL only.** Customer stories hosted
+  outside a `/customers/`-style path can still reach a sector.
+- **Reasons are often hidden.** With only a title or one sentence of input,
+  a reason that adds nothing beyond the headline is not shown.
 - **English only.** One HTML page on disk, optionally emailed over SMTP.
 
 ## Security
