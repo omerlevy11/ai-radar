@@ -1,0 +1,14 @@
+{
+  "feeds": [
+    {"name": "OpenAI", "url": "https://openai.com/news/rss.xml", "category": "ai"},
+    {"name": "Google DeepMind Blog", "url": "https://deepmind.google/blog/rss.xml", "category": "ai"},
+    {"name": "Google Research", "url": "https://research.google/blog/rss/", "category": "ai"},
+    {"name": "Hugging Face", "url": "https://huggingface.co/blog/feed.xml", "category": "ai"},
+    {"name": "Mistral", "url": "https://mistral.ai/news/rss", "category": "ai"},
+    {"name": "NVIDIA Blog", "url": "https://blogs.nvidia.com/feed/", "category": "ai"},
+    {"name": "AWS Machine Learning", "url": "https://aws.amazon.com/blogs/machine-learning/feed/", "category": "ai"},
+    {"name": "TechCrunch AI", "url": "https://techcrunch.com/category/artificial-intelligence/feed/", "category": "ai"},
+    {"name": "MIT Technology Review AI", "url": "https://www.technologyreview.com/topic/artificial-intelligence/feed", "category": "ai"},
+    {"name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/", "category": "ai"}
+  ]
+}

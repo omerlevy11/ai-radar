@@ -292,3 +292,42 @@ def test_run_rejects_blank_or_invalid_recipient(tmp_path: Path, address: str) ->
 
     assert info.value.code == 2
     assert provider.calls == 0
+
+
+class FailingProvider:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
+        self.calls += 1
+        raise ProviderError("429 quota exceeded", retryable=True)
+
+
+def test_run_fails_and_does_not_email_when_no_item_could_be_classified(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A broken model call must not go out as a false 'Quiet day'."""
+    mailer = RecordingMailer()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+
+    failing = FailingProvider()
+    code = main(argv, provider_factory=lambda model: failing, mailer_factory=mailer.factory)
+
+    assert code == 1
+    assert mailer.calls == []
+    assert "no item could be classified" in capsys.readouterr().err
+
+
+def test_run_success_message_does_not_print_recipient_addresses(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Scheduled runs print to public CI logs."""
+    mailer = RecordingMailer()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "secret@example.com")
+
+    code = main(argv, provider_factory=_factory(FakeProvider()), mailer_factory=mailer.factory)
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "secret@example.com" not in captured.out + captured.err
+    assert "Briefing emailed to 1 recipient(s)" in captured.out

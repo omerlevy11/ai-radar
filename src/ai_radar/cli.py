@@ -148,6 +148,15 @@ def main(
                     "limits; unclassified items will be retried next run",
                     file=sys.stderr,
                 )
+            classified = sum(1 for r in run.results if r.classification is not None)
+            if classified == 0 and (run.rate_limited or provider_failures or run.budget_exhausted):
+                # Writing or emailing now would report a false "Quiet day".
+                print(
+                    "error: no item could be classified (model errors or token limit); "
+                    "no briefing written or emailed",
+                    file=sys.stderr,
+                )
+                return 1
             now = datetime.now(UTC)
             for result in run.results:
                 if result.classification is None:
@@ -174,7 +183,8 @@ def main(
         except MailError as exc:
             print(f"error: email: {exc}", file=sys.stderr)
             return 1
-        print(f"Briefing emailed to {', '.join(args.email_to)}")
+        # Addresses stay out of the output: scheduled runs log to public CI.
+        print(f"Briefing emailed to {len(args.email_to)} recipient(s)")
     return 0
 
 

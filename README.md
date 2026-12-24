@@ -112,8 +112,10 @@ exits with code 1 and the error names the server and error type, never the
 password. Stories from a failed send are already in history and are not
 emailed again on the next run; read them in the file.
 
-For a daily run with Windows Task Scheduler or cron, see
-[docs/schedule.md](docs/schedule.md).
+For a daily run, see [docs/schedule.md](docs/schedule.md): a GitHub
+Actions workflow that fetches news with
+[feedbrief](https://github.com/omerlevy11/feedbrief) and emails the
+briefing every morning, or Windows Task Scheduler and cron.
 
 ## Cost per run
 
