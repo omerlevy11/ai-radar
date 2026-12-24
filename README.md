@@ -67,7 +67,8 @@ news digest CLI ──JSONL──> ai-radar run ──> briefing.html
    (1 to 10) and a one-line reason. The model's JSON is validated against a
    schema; invalid output or API errors are recorded and the run continues.
 5. **Briefing.** Top three items, then new releases, risks, companies to
-   watch and news by sector, each capped at five. Relevant stories over a
+   watch and news by sector, each capped at five. Equally important stories
+   are ordered by how many outlets report them. Relevant stories over a
    cap are listed as one-line links under "More stories". If those links
    would make the email long enough for Gmail to clip it, the list says how
    many were left out. A day with

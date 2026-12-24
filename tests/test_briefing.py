@@ -303,3 +303,25 @@ def test_no_cut_note_when_every_leftover_fits() -> None:
 
     assert html.split("More stories</h2>")[1].count("<a href=") == 12
     assert "did not fit" not in html
+
+
+def test_equally_important_stories_are_ranked_by_how_many_outlets_report_them() -> None:
+    def also(*urls: str) -> list[dict[str, str]]:
+        return [{"source": url, "url": url} for url in urls]
+
+    entries = [
+        _entry("one-outlet", Label.RISK, 5),
+        _entry(
+            "same-site-twice",
+            Label.RISK,
+            5,
+            also_reported_by=also("https://www.example.com/x", "https://example.com/y"),
+        ),
+        _entry("two-outlets", Label.RISK, 5, also_reported_by=also("https://b.example.org/x")),
+        _entry("important", Label.RISK, 6),
+    ]
+
+    briefing = build_briefing(entries, DAY)
+
+    ranked = [e.item.id for e in briefing.top + briefing.risks]
+    assert ranked == ["important", "two-outlets", "one-outlet", "same-site-twice"]
