@@ -50,6 +50,14 @@ class Briefing:
         return not self.top
 
 
+@dataclass(frozen=True)
+class RunNotes:
+    """What went wrong in a run that still produced a briefing."""
+
+    failed_feeds: list[str] = field(default_factory=list)
+    unclassified: int = 0
+
+
 def build_briefing(
     entries: list[BriefingEntry], day: date, per_section: int = DEFAULT_PER_SECTION
 ) -> Briefing:
@@ -156,7 +164,24 @@ def _section(title: str, entries: list[BriefingEntry]) -> str:
     return f"<h2>{escape(title)}</h2><ul>{items}</ul>"
 
 
-def render_html(briefing: Briefing) -> str:
+def _run_notes_footer(notes: RunNotes) -> str:
+    lines = []
+    if notes.failed_feeds:
+        count = len(notes.failed_feeds)
+        noun = "feed" if count == 1 else "feeds"
+        lines.append(f"{count} {noun} could not be read: {', '.join(notes.failed_feeds)}.")
+    if notes.unclassified:
+        noun = "story" if notes.unclassified == 1 else "stories"
+        lines.append(
+            f"{notes.unclassified} {noun} could not be classified and will be retried next run."
+        )
+    if not lines:
+        return ""
+    items = "".join(f"<li>{escape(line)}</li>" for line in lines)
+    return f'<footer class="run-notes"><ul>{items}</ul></footer>'
+
+
+def render_html(briefing: Briefing, notes: RunNotes | None = None) -> str:
     day = briefing.day.isoformat()
     if briefing.quiet:
         body = "<p>Quiet day: nothing important to report.</p>"
@@ -176,5 +201,6 @@ def render_html(briefing: Briefing) -> str:
         '<meta http-equiv="Content-Security-Policy" '
         "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
         f"<title>AI Radar {day}</title><style>{_STYLE}</style></head>"
-        f'<body><h1>AI Radar</h1><p class="date">{day}</p>{body}</body></html>\n'
+        f'<body><h1>AI Radar</h1><p class="date">{day}</p>{body}'
+        f"{_run_notes_footer(notes or RunNotes())}</body></html>\n"
     )
