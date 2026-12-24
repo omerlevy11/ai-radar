@@ -158,6 +158,11 @@ class TokenUsage:
     def total_tokens(self) -> int:
         return self.input_tokens + self.output_tokens
 
+    def add(self, other: "TokenUsage") -> None:
+        self.input_tokens += other.input_tokens
+        self.output_tokens += other.output_tokens
+        self.calls += other.calls
+
 
 class TokenBudget:
     """Stops a run once the configured number of tokens has been spent."""
@@ -241,14 +246,14 @@ class Classifier:
                 run.rate_limited = True
         return run
 
-    def _call(self, item: NewsItem) -> LLMResponse:
+    def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
         """Call the provider with pacing, retrying retryable errors with backoff."""
         delay = self._policy.backoff_seconds
         attempt = 0
         while True:
             self._pace()
             try:
-                return self._provider.complete(SYSTEM_PROMPT, item_payload(item), self._schema)
+                return self._provider.complete(system, user, schema)
             except ProviderError as exc:
                 if not exc.retryable or attempt >= self._policy.max_retries:
                     raise
@@ -266,7 +271,7 @@ class Classifier:
 
     def _classify_one(self, item: NewsItem, usage: TokenUsage) -> tuple[ItemResult, bool]:
         try:
-            response = self._call(item)
+            response = self.complete(SYSTEM_PROMPT, item_payload(item), self._schema)
         except ProviderError as exc:
             return ItemResult(item, None, f"provider error: {exc}"), exc.retryable
         usage.calls += 1
