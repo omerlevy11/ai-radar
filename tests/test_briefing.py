@@ -2,6 +2,7 @@ import io
 import json
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from ai_radar.briefing import BriefingEntry, build_briefing, render_html
 from ai_radar.classify import Classification, Label, Sector
@@ -153,3 +154,73 @@ def test_page_shows_the_date() -> None:
     html = render_html(build_briefing([], DAY))
 
     assert "2026-12-18" in html
+
+
+def test_header_shows_a_readable_date_and_story_count() -> None:
+    entries = [_entry(f"r{i}", Label.NEW_RELEASE, 5) for i in range(4)]
+
+    html = render_html(build_briefing(entries, DAY))
+
+    assert "Friday, December 18, 2026" in html
+    assert "4 stories" in html
+
+
+def test_header_counts_a_single_story_in_the_singular() -> None:
+    html = render_html(build_briefing([_entry("a", Label.RISK, 5)], DAY))
+
+    assert "1 story" in html
+
+
+def test_story_title_links_to_the_article() -> None:
+    html = render_html(build_briefing([_entry("a", Label.RISK, 5)], DAY))
+
+    assert '<a href="https://example.com/a">Title a</a>' in html
+
+
+def test_sectors_are_grouped_under_one_heading() -> None:
+    entries = [_entry(f"t{i}", Label.RISK, 10) for i in range(3)] + [
+        _entry("edu", Label.SECTOR_NEWS, 3, sector=Sector.EDUCATION),
+        _entry("chip", Label.SECTOR_NEWS, 3, sector=Sector.HARDWARE_CHIPS),
+    ]
+
+    html = render_html(build_briefing(entries, DAY))
+
+    assert html.count("Sectors</h2>") == 1
+    assert "<h3>Education</h3>" in html
+    assert "<h3>Hardware and chips</h3>" in html
+
+
+def test_no_sector_heading_without_sector_news() -> None:
+    html = render_html(build_briefing([_entry("a", Label.RISK, 5)], DAY))
+
+    assert "Sectors</h2>" not in html
+
+
+def test_styles_survive_gmail() -> None:
+    html = render_html(build_briefing([_entry("a", Label.RISK, 5)], DAY))
+    style = html.split("<style>")[1].split("</style>")[0]
+
+    # Gmail drops a whole style block that is over 8192 characters or uses url().
+    assert len(style) < 8192
+    assert "url(" not in style
+    assert "@import" not in style
+
+
+def test_fullest_briefing_stays_under_gmail_clipping_limit() -> None:
+    long: dict[str, Any] = {
+        "title": "A long headline about artificial intelligence " * 3,
+        "url": "https://example.com/" + "a-long-article-path-" * 8,
+        "also_reported_by": [
+            {"source": f"Outlet {n}", "url": "https://example.org/" + "another-path-" * 10}
+            for n in range(2)
+        ],
+    }
+    labels = [Label.NEW_RELEASE, Label.RISK, Label.COMPANY]
+    entries = [_entry(f"{label}{i}", label, 5, **long) for label in labels for i in range(8)]
+    for sector in [*Sector, None]:
+        entries += [_entry(f"{sector}{i}", Label.SECTOR_NEWS, 3, sector, **long) for i in range(5)]
+
+    html = render_html(build_briefing(entries, DAY))
+
+    # Gmail hides everything past about 102 KB behind a "Message clipped" link.
+    assert len(html.encode()) < 100_000
