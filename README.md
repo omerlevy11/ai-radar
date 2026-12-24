@@ -89,6 +89,7 @@ Useful options (`ai-radar run --help` for all):
 | `--model` | `gemini-3.5-flash-lite` | Gemini model code |
 | `--max-tokens` | `200000` | Stop calling the model after this many tokens in a run |
 | `--requests-per-minute` | `10` | Pace calls to stay inside free-tier limits |
+| `--feed-errors` | none | feedbrief's saved error output; failed feeds are named in the briefing's footer |
 | `--email-to` | none | Also email the briefing to this address (repeatable) |
 
 ### Email delivery

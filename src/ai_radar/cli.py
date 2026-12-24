@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from ai_radar.briefing import BriefingEntry, build_briefing, render_html
+from ai_radar.briefing import BriefingEntry, RunNotes, build_briefing, render_html
 from ai_radar.classify import (
     Classifier,
     LLMProvider,
@@ -17,6 +17,7 @@ from ai_radar.classify import (
     TokenUsage,
 )
 from ai_radar.evaluate import format_report, load_labels, run_eval
+from ai_radar.feed_errors import failed_feeds
 from ai_radar.gemini import DEFAULT_MODEL, GeminiProvider
 from ai_radar.history import History, StoryStatus
 from ai_radar.items import load_items
@@ -76,6 +77,11 @@ def _parser() -> argparse.ArgumentParser:
         type=_address,
         metavar="ADDRESS",
         help="also email the briefing to this address (repeatable; SMTP settings from env)",
+    )
+    run.add_argument(
+        "--feed-errors",
+        metavar="FILE",
+        help="feedbrief's saved error output; feeds that failed are named in the briefing",
     )
     ev = sub.add_parser("eval", help="score the classifier against hand-labeled items")
     ev.add_argument("--items", default="eval/items.jsonl")
@@ -173,7 +179,8 @@ def main(
                 file=sys.stderr,
             )
             return 1
-        html = render_html(briefing)
+        notes = RunNotes(_failed_feeds(args.feed_errors), unclassified)
+        html = render_html(briefing, notes)
         Path(args.out).write_text(html, encoding="utf-8")
     finally:
         history.close()
@@ -190,6 +197,17 @@ def main(
         # Addresses stay out of the output: scheduled runs log to public CI.
         print(f"Briefing emailed to {len(args.email_to)} recipient(s)")
     return 0
+
+
+def _failed_feeds(path: str | None) -> list[str]:
+    if path is None:
+        return []
+    try:
+        return failed_feeds(Path(path).read_text(encoding="utf-8", errors="replace"))
+    except OSError as exc:
+        # A missing note must not cost the reader the whole briefing.
+        print(f"warning: could not read feed error log ({type(exc).__name__})", file=sys.stderr)
+        return []
 
 
 def _policy(args: argparse.Namespace) -> RateLimitPolicy:
