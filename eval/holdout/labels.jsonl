@@ -28,3 +28,43 @@
 {"id": "h28", "label": "irrelevant", "sector": null, "note": null}
 {"id": "h29", "label": "irrelevant", "sector": null, "note": "Research method, title only."}
 {"id": "h30", "label": "irrelevant", "sector": null, "note": null}
+{"id": "s01", "label": "new_release", "sector": "software_dev_tools", "note": "Mobile app for a coding agent; sector_news is defensible."}
+{"id": "s02", "label": "irrelevant", "sector": null, "note": "Product vision feature story; new_release is defensible."}
+{"id": "s03", "label": "sector_news", "sector": "cybersecurity", "note": "Analysis of labs restricting cryptanalysis; risk is defensible."}
+{"id": "s04", "label": "risk", "sector": null, "note": "Antitrust challenge; company is defensible."}
+{"id": "s05", "label": "sector_news", "sector": "hardware_chips", "note": "Chip export controls; risk is defensible."}
+{"id": "s06", "label": "sector_news", "sector": "education", "note": "Schools can disable AI after a settlement; risk is defensible."}
+{"id": "s07", "label": "risk", "sector": "cybersecurity", "note": "AI-driven cyberattack incident; sector_news is defensible."}
+{"id": "s08", "label": "risk", "sector": "cybersecurity", "note": "Attack on coding agents; sector_news is defensible."}
+{"id": "s09", "label": "sector_news", "sector": "hardware_chips", "note": "Chip shipments paused; company is defensible."}
+{"id": "s10", "label": "sector_news", "sector": "cybersecurity", "note": "Research with a concrete defense result; irrelevant is defensible."}
+{"id": "s11", "label": "sector_news", "sector": "robotics_autonomous", "note": "Startup's delivery robot; company is defensible."}
+{"id": "s12", "label": "sector_news", "sector": "hardware_chips", "note": "Data center policy; risk is defensible."}
+{"id": "s13", "label": "sector_news", "sector": "robotics_autonomous", "note": "Robotics model for manufacturing; new_release is defensible."}
+{"id": "s14", "label": "sector_news", "sector": "hardware_chips", "note": "Chip factory investment; company is defensible."}
+{"id": "s15", "label": "sector_news", "sector": "software_dev_tools", "note": "Coding platforms adding ads; company is defensible."}
+{"id": "s16", "label": "irrelevant", "sector": null, "note": "Data feature on bot traffic; risk is defensible."}
+{"id": "s17", "label": "irrelevant", "sector": null, "note": "Physics is not a tracked sector; vendor research post."}
+{"id": "s18", "label": "irrelevant", "sector": null, "note": null}
+{"id": "s19", "label": "irrelevant", "sector": null, "note": "Vendor's own security practice post; sector_news is defensible."}
+{"id": "s20", "label": "irrelevant", "sector": null, "note": "Title only, no clear event; new_release is defensible."}
+{"id": "s21", "label": "sector_news", "sector": "healthcare_biotech", "note": "Biology research result; irrelevant is defensible."}
+{"id": "s22", "label": "new_release", "sector": null, "note": null}
+{"id": "s23", "label": "sector_news", "sector": "healthcare_biotech", "note": "Cancer research model; new_release is defensible."}
+{"id": "s24", "label": "sector_news", "sector": "cybersecurity", "note": "Verifying encryption software; new_release is defensible."}
+{"id": "s25", "label": "sector_news", "sector": "cybersecurity", "note": "Government scam detection deployment."}
+{"id": "s26", "label": "irrelevant", "sector": null, "note": null}
+{"id": "s27", "label": "irrelevant", "sector": null, "note": "Research method, title only."}
+{"id": "s28", "label": "sector_news", "sector": "healthcare_biotech", "note": "Title only."}
+{"id": "s29", "label": "sector_news", "sector": "healthcare_biotech", "note": "Title only."}
+{"id": "s30", "label": "sector_news", "sector": "education", "note": "Title only; new_release is defensible."}
+{"id": "s31", "label": "irrelevant", "sector": null, "note": null}
+{"id": "s32", "label": "irrelevant", "sector": null, "note": null}
+{"id": "s33", "label": "irrelevant", "sector": null, "note": "Library release."}
+{"id": "s34", "label": "irrelevant", "sector": null, "note": "Demo write-up; sector_news robotics is defensible."}
+{"id": "s35", "label": "irrelevant", "sector": null, "note": "Vendor promo; new_release is defensible."}
+{"id": "s36", "label": "irrelevant", "sector": null, "note": "Executive interview."}
+{"id": "s37", "label": "irrelevant", "sector": null, "note": "Executive interview; sector_news hardware is defensible."}
+{"id": "s38", "label": "irrelevant", "sector": null, "note": "Vendor promo; sector_news healthcare is defensible."}
+{"id": "s39", "label": "new_release", "sector": null, "note": "Feature in a cloud product; irrelevant is defensible."}
+{"id": "s40", "label": "irrelevant", "sector": null, "note": "Vendor customer story."}
