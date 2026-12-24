@@ -156,13 +156,6 @@ def _entry_html(entry: BriefingEntry) -> str:
     )
 
 
-def _section(title: str, entries: list[BriefingEntry]) -> str:
-    if not entries:
-        return ""
-    items = "".join(_entry_html(e) for e in entries)
-    return f"<h2>{escape(title)}</h2><ul>{items}</ul>"
-
-
 def _more_section(entries: list[BriefingEntry]) -> str:
     """One line per story, so the section stays quick to scan."""
     if not entries:
@@ -174,6 +167,13 @@ def _more_section(entries: list[BriefingEntry]) -> str:
         for entry in entries
     )
     return f'<h2>More stories</h2><ul class="more">{lines}</ul>'
+
+
+def _section(title: str, entries: list[BriefingEntry]) -> str:
+    if not entries:
+        return ""
+    items = "".join(_entry_html(e) for e in entries)
+    return f"<h2>{escape(title)}</h2><ul>{items}</ul>"
 
 
 def render_html(briefing: Briefing) -> str:
