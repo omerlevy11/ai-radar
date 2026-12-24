@@ -44,6 +44,8 @@ class Briefing:
     risks: list[BriefingEntry] = field(default_factory=list)
     companies: list[BriefingEntry] = field(default_factory=list)
     sectors: dict[Sector | None, list[BriefingEntry]] = field(default_factory=dict)
+    # Relevant stories over a section's cap, most important first.
+    more: list[BriefingEntry] = field(default_factory=list)
 
     @property
     def quiet(self) -> bool:
@@ -66,8 +68,7 @@ def build_briefing(
             bucket = briefing.companies
         else:
             bucket = briefing.sectors.setdefault(entry.classification.sector, [])
-        if len(bucket) < per_section:
-            bucket.append(entry)
+        (bucket if len(bucket) < per_section else briefing.more).append(entry)
     return briefing
 
 
@@ -128,9 +129,15 @@ def adds_to_title(reason: str, title: str, threshold: float = 0.8) -> bool:
     return overlap < threshold
 
 
+def _update_mark(entry: BriefingEntry) -> str:
+    if entry.status is not StoryStatus.UPDATE:
+        return ""
+    return '<span class="update">Update:</span> '
+
+
 def _entry_html(entry: BriefingEntry) -> str:
     item, cls = entry.item, entry.classification
-    update = '<span class="update">Update:</span> ' if entry.status is StoryStatus.UPDATE else ""
+    update = _update_mark(entry)
     company = f"<strong>{escape(cls.company)}</strong>: " if cls.company else ""
     reason = (
         f'<div class="reason">{escape(cls.reason)}</div>'
@@ -156,6 +163,19 @@ def _section(title: str, entries: list[BriefingEntry]) -> str:
     return f"<h2>{escape(title)}</h2><ul>{items}</ul>"
 
 
+def _more_section(entries: list[BriefingEntry]) -> str:
+    """One line per story, so the section stays quick to scan."""
+    if not entries:
+        return ""
+    lines = "".join(
+        f"<li>{_update_mark(entry)}"
+        f'<a href="{escape(str(entry.item.url))}">{escape(entry.item.title)}</a>'
+        f" ({escape(entry.item.source)})</li>"
+        for entry in entries
+    )
+    return f'<h2>More stories</h2><ul class="more">{lines}</ul>'
+
+
 def render_html(briefing: Briefing) -> str:
     day = briefing.day.isoformat()
     if briefing.quiet:
@@ -169,6 +189,7 @@ def render_html(briefing: Briefing) -> str:
         ]
         for sector, name in SECTOR_NAMES.items():
             parts.append(_section(f"Sector: {name}", briefing.sectors.get(sector, [])))
+        parts.append(_more_section(briefing.more))
         body = "".join(parts)
     return (
         "<!DOCTYPE html>\n"
