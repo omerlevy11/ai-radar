@@ -28,6 +28,10 @@ The last two lines show the token count and estimated cost. On the Gemini
 free tier the cost is $0. `--max-tokens` (default 200000) stops model
 calls for the run once spent; skipped items are retried next run.
 
+To also get the briefing by email, set the `AI_RADAR_SMTP_*` variables
+from the README the same way as the API key (`setx` on Windows), then add
+`--email-to you@example.com` to the command.
+
 ## 3. Schedule it
 
 ### Windows Task Scheduler

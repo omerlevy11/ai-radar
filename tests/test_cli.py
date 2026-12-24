@@ -204,3 +204,91 @@ def test_run_warns_when_rate_limited(tmp_path: Path, capsys: pytest.CaptureFixtu
     )
 
     assert "rate limit" in capsys.readouterr().err
+
+
+class RecordingMailer:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.calls: list[tuple[str, list[str]]] = []
+        self.error = error
+
+    def __call__(self, html: str, recipients: list[str], day: object) -> None:
+        self.calls.append((html, recipients))
+        if self.error is not None:
+            raise self.error
+
+    def factory(self) -> "RecordingMailer":
+        return self
+
+
+def test_run_emails_briefing_when_recipients_given(tmp_path: Path) -> None:
+    mailer = RecordingMailer()
+    argv = _args(
+        tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com", "--email-to", "b@x.com"
+    )
+
+    code = main(argv, provider_factory=_factory(FakeProvider()), mailer_factory=mailer.factory)
+
+    assert code == 0
+    ((html, recipients),) = mailer.calls
+    assert recipients == ["a@example.com", "b@x.com"]
+    assert html == (tmp_path / "briefing.html").read_text(encoding="utf-8")
+
+
+def test_run_does_not_load_mail_settings_without_recipients(tmp_path: Path) -> None:
+    def factory() -> RecordingMailer:
+        raise AssertionError("mail settings must not be loaded")
+
+    code = main(
+        _args(tmp_path, FIXTURES / "items.jsonl"),
+        provider_factory=_factory(FakeProvider()),
+        mailer_factory=factory,
+    )
+
+    assert code == 0
+
+
+def test_run_fails_fast_on_bad_mail_settings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from ai_radar.mailer import MailError
+
+    def factory() -> RecordingMailer:
+        raise MailError("missing environment variable AI_RADAR_SMTP_HOST")
+
+    provider = FakeProvider()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+
+    code = main(argv, provider_factory=_factory(provider), mailer_factory=factory)
+
+    assert code == 1
+    assert provider.calls == 0
+    assert not (tmp_path / "history.sqlite").exists()
+    assert not (tmp_path / "briefing.html").exists()
+    assert "AI_RADAR_SMTP_HOST" in capsys.readouterr().err
+
+
+def test_run_reports_send_failure_but_keeps_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from ai_radar.mailer import MailError
+
+    mailer = RecordingMailer(MailError("could not send email via smtp.example.com:587"))
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+
+    code = main(argv, provider_factory=_factory(FakeProvider()), mailer_factory=mailer.factory)
+
+    assert code == 1
+    assert (tmp_path / "briefing.html").exists()
+    assert "could not send email" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("address", ["", "   ", "not-an-address"])
+def test_run_rejects_blank_or_invalid_recipient(tmp_path: Path, address: str) -> None:
+    provider = FakeProvider()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", address)
+
+    with pytest.raises(SystemExit) as info:
+        main(argv, provider_factory=_factory(provider), mailer_factory=RecordingMailer().factory)
+
+    assert info.value.code == 2
+    assert provider.calls == 0
