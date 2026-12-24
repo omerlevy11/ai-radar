@@ -63,7 +63,9 @@ news digest CLI ──JSONL──> ai-radar run ──> briefing.html
    schema; invalid output or API errors are recorded and the run continues.
 4. **Briefing.** Top three items, then new releases, risks, companies to
    watch and news by sector, each capped at five. Relevant stories over a
-   cap are listed as one-line links under "More stories". A day with
+   cap are listed as one-line links under "More stories". If those links
+   would make the email long enough for Gmail to clip it, the list says how
+   many were left out. A day with
    nothing relevant says "Quiet day" instead of padding.
 
 ## Setup

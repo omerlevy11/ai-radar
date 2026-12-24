@@ -16,6 +16,8 @@ from ai_radar.items import NewsItem
 
 TOP_COUNT = 3
 DEFAULT_PER_SECTION = 5
+# Gmail clips an email at about 102 KB; the rest is room for styles, header and markup.
+MAX_BODY_BYTES = 90_000
 
 SECTOR_NAMES: dict[Sector | None, str] = {
     Sector.HEALTHCARE_BIOTECH: "Healthcare and biotech",
@@ -51,6 +53,11 @@ class Briefing:
     def quiet(self) -> bool:
         return not self.top
 
+    @property
+    def story_count(self) -> int:
+        sections = [self.top, self.new_releases, self.risks, self.companies, self.more]
+        return sum(len(s) for s in [*sections, *self.sectors.values()])
+
 
 @dataclass(frozen=True)
 class RunNotes:
@@ -80,13 +87,69 @@ def build_briefing(
     return briefing
 
 
+# Sent as email too, so it keeps to what Gmail supports: classes in one style
+# block under 8192 characters, no url(), flexbox, grid or positioning. Colors
+# avoid pure black and white, which phone dark modes invert most harshly.
 _STYLE = """
-body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 2rem auto;
-       padding: 0 1rem; line-height: 1.5; color: #1a1a1a; }
-h1 { margin-bottom: 0; } .date { color: #555; margin-top: 0; }
-li { margin-bottom: 0.75rem; } .reason { color: #444; }
-.update { font-weight: bold; color: #8a4b00; } .sources { font-size: 0.9em; }
+body { margin: 0; padding: 0; background-color: #dfe8ea; }
+.page { background-color: #dfe8ea; color: #1d2b31; padding: 20px 8px;
+  font-family: "Avenir Next", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 16px; line-height: 1.5; }
+.sheet { max-width: 640px; margin: 0 auto; background-color: #fbfdfd;
+  border-radius: 14px; overflow: hidden; }
+.page a { color: #0b5c70; }
+.head { background-color: #0f4a59; color: #eef6f7; padding: 24px 28px; }
+.head table { width: 100%; border-collapse: collapse; }
+.head td { padding: 0; vertical-align: middle; }
+.head h1 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; }
+.head p { margin: 6px 0 0; font-size: 15px; color: #c3dce1; }
+.scope { width: 80px; }
+.ring1, .ring2, .ring3 { border: 1px solid #5c97a5; border-radius: 50%; }
+.ring1 { width: 76px; height: 76px; }
+.ring2 { width: 48px; height: 48px; margin: 13px; }
+.ring3 { width: 20px; height: 20px; margin: 13px; }
+.blip { float: left; width: 10px; height: 10px; margin: 12px 0 0 50px;
+  border-radius: 50%; background-color: #ffc24a; }
+.section { padding: 26px 28px 6px; }
+.top { background-color: #e9f2f3; }
+.section h2 { margin: 0 0 16px; font-size: 20px; line-height: 1.3; }
+.section h3 { margin: 26px 0 8px; font-size: 15px; color: #52646b; }
+.dot { display: inline-block; width: 10px; height: 10px; margin-right: 10px;
+  border-radius: 50%; background-color: #0f7f96; }
+.dot-top { background-color: #e5a11c; }
+.dot-risks { background-color: #c8402f; }
+.dot-companies { background-color: #7a5bb5; }
+.dot-sectors { background-color: #3d8b57; }
+.dot-leftovers { background-color: #8a9aa0; }
+.section ul { list-style: none; margin: 0; padding: 0; }
+.section li { margin: 0 0 20px; padding: 0; }
+.title { font-size: 17px; line-height: 1.35; font-weight: 600; }
+.top .title { font-size: 20px; line-height: 1.3; }
+.page .title a { color: #1d2b31; text-decoration: none; }
+.company { font-size: 14px; font-weight: 600; color: #0b5c70; }
+.update { font-size: 13px; font-weight: 600; color: #6b4300;
+  background-color: #ffe3a6; border-radius: 4px; padding: 1px 7px; margin-right: 6px; }
+.reason { margin-top: 4px; color: #3c4d54; }
+.sources { margin-top: 4px; font-size: 14px; color: #52646b; }
+.quiet { margin: 0; padding: 36px 28px; font-size: 18px; }
+.section .more li { margin-bottom: 10px; font-size: 15px; }
+.run-notes { padding: 18px 28px; background-color: #e9f2f3; color: #52646b;
+  font-size: 14px; }
+.run-notes ul { margin: 0; padding-left: 18px; }
+@media (max-width: 480px) {
+  .page { padding: 0; }
+  .sheet { border-radius: 0; }
+  .head { padding: 20px 18px; }
+  .section { padding: 24px 18px 4px; }
+  .quiet { padding: 32px 18px; }
+  .run-notes { padding: 18px; }
+}
 """
+
+_RADAR = (
+    '<div class="ring1"><div class="blip"></div>'
+    '<div class="ring2"><div class="ring3"></div></div></div>'
+)
 
 
 _STOPWORDS = frozenset(
@@ -138,75 +201,91 @@ def adds_to_title(reason: str, title: str, threshold: float = 0.8) -> bool:
 
 
 def _update_mark(entry: BriefingEntry) -> str:
-    if entry.status is not StoryStatus.UPDATE:
-        return ""
-    return '<span class="update">Update:</span> '
+    return '<span class="update">Update</span>' if entry.status is StoryStatus.UPDATE else ""
 
 
 def _entry_html(entry: BriefingEntry) -> str:
     item, cls = entry.item, entry.classification
+    url = escape(str(item.url))
     update = _update_mark(entry)
-    company = f"<strong>{escape(cls.company)}</strong>: " if cls.company else ""
+    company = f'<span class="company">{escape(cls.company)}</span>' if cls.company else ""
+    about = f"<div>{update}{company}</div>" if update or company else ""
     reason = (
         f'<div class="reason">{escape(cls.reason)}</div>'
         if adds_to_title(cls.reason, item.title)
         else ""
     )
-    links = [f'<a href="{escape(str(item.url))}">{escape(item.source)}</a>']
+    links = [f'<a href="{url}">{escape(item.source)}</a>']
     links += [
         f'<a href="{escape(str(other.url))}">{escape(other.source)}</a>'
         for other in item.also_reported_by
     ]
     return (
-        f"<li>{update}{company}{escape(item.title)}"
+        f'<li>{about}<div class="title"><a href="{url}">{escape(item.title)}</a></div>'
         f"{reason}"
-        f'<div class="sources">Sources: {", ".join(links)}</div></li>'
+        f'<div class="sources">Read at {", ".join(links)}</div></li>'
     )
 
 
-def _more_section(entries: list[BriefingEntry]) -> str:
-    """One line per story, so the section stays quick to scan."""
-    if not entries:
+def _entries_html(entries: list[BriefingEntry]) -> str:
+    return f"<ul>{''.join(_entry_html(e) for e in entries)}</ul>"
+
+
+def _section_html(title: str, kind: str, content: str) -> str:
+    if not content:
         return ""
-    lines = "".join(
-        f"<li>{_update_mark(entry)}"
-        f'<a href="{escape(str(entry.item.url))}">{escape(entry.item.title)}</a>'
-        f" ({escape(entry.item.source)})</li>"
-        for entry in entries
-    )
-    return f'<h2>More stories</h2><ul class="more">{lines}</ul>'
-
-
-def _section(title: str, entries: list[BriefingEntry]) -> str:
-    if not entries:
-        return ""
-    items = "".join(_entry_html(e) for e in entries)
-    return f"<h2>{escape(title)}</h2><ul>{items}</ul>"
-
-
-def render_html(briefing: Briefing, notes: RunNotes | None = None) -> str:
-    day = briefing.day.isoformat()
-    if briefing.quiet:
-        body = "<p>Quiet day: nothing important to report.</p>"
-    else:
-        parts = [
-            _section("Top three things to know today", briefing.top),
-            _section("New releases", briefing.new_releases),
-            _section("Risks", briefing.risks),
-            _section("Companies to watch", briefing.companies),
-        ]
-        for sector, name in SECTOR_NAMES.items():
-            parts.append(_section(f"Sector: {name}", briefing.sectors.get(sector, [])))
-        parts.append(_more_section(briefing.more))
-        body = "".join(parts)
     return (
-        "<!DOCTYPE html>\n"
-        '<html lang="en"><head><meta charset="utf-8">'
-        '<meta http-equiv="Content-Security-Policy" '
-        "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
-        f"<title>AI Radar {day}</title><style>{_STYLE}</style></head>"
-        f'<body><h1>AI Radar</h1><p class="date">{day}</p>{body}'
-        f"{_run_notes_footer(notes or RunNotes())}</body></html>\n"
+        f'<div class="section {kind}"><h2><span class="dot dot-{kind}"></span>{escape(title)}</h2>'
+        f"{content}</div>"
+    )
+
+
+def _section(title: str, kind: str, entries: list[BriefingEntry]) -> str:
+    return _section_html(title, kind, _entries_html(entries) if entries else "")
+
+
+def _sectors_section(sectors: dict[Sector | None, list[BriefingEntry]]) -> str:
+    content = "".join(
+        f"<h3>{escape(name)}</h3>{_entries_html(sectors[sector])}"
+        for sector, name in SECTOR_NAMES.items()
+        if sectors.get(sector)
+    )
+    return _section_html("Sectors", "sectors", content)
+
+
+def _more_section(entries: list[BriefingEntry], room: int) -> str:
+    """One line per story, so the section stays quick to scan.
+
+    Lists stories until `room` bytes are used, then counts the rest.
+    """
+    if not entries:
+        return ""
+    lines: list[str] = []
+    for entry in entries:
+        line = (
+            f"<li>{_update_mark(entry)}"
+            f'<a href="{escape(str(entry.item.url))}">{escape(entry.item.title)}</a>'
+            f" ({escape(entry.item.source)})</li>"
+        )
+        room -= len(line.encode())
+        if room < 0:
+            break
+        lines.append(line)
+    left_out = len(entries) - len(lines)
+    if left_out:
+        noun = "story" if left_out == 1 else "stories"
+        lines.append(f"<li>{left_out} more {noun} did not fit in this email.</li>")
+    return _section_html("More stories", "leftovers", f'<ul class="more">{"".join(lines)}</ul>')
+
+
+def _header(briefing: Briefing) -> str:
+    day = f"{briefing.day:%A, %B} {briefing.day.day}, {briefing.day.year}"
+    count = briefing.story_count
+    stories = "" if briefing.quiet else f"<br>{count} {'story' if count == 1 else 'stories'}"
+    return (
+        '<div class="head"><table role="presentation"><tr>'
+        f"<td><h1>AI Radar</h1><p>{day}{stories}</p></td>"
+        f'<td class="scope">{_RADAR}</td></tr></table></div>'
     )
 
 
@@ -225,3 +304,31 @@ def _run_notes_footer(notes: RunNotes) -> str:
         return ""
     items = "".join(f"<li>{escape(line)}</li>" for line in lines)
     return f'<footer class="run-notes"><ul>{items}</ul></footer>'
+
+
+def render_html(briefing: Briefing, notes: RunNotes | None = None) -> str:
+    footer = _run_notes_footer(notes or RunNotes())
+    if briefing.quiet:
+        body = '<p class="quiet">Quiet day: nothing important to report.</p>'
+    else:
+        parts = [
+            _section("Top three things to know today", "top", briefing.top),
+            _section("New releases", "releases", briefing.new_releases),
+            _section("Risks", "risks", briefing.risks),
+            _section("Companies to watch", "companies", briefing.companies),
+            _sectors_section(briefing.sectors),
+        ]
+        body = "".join(parts)
+        room = MAX_BODY_BYTES - len((body + footer).encode())
+        body += _more_section(briefing.more, room)
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width">'
+        '<meta http-equiv="Content-Security-Policy" '
+        "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
+        f"<title>AI Radar {briefing.day.isoformat()}</title><style>{_STYLE}</style></head>"
+        f'<body><div class="page"><div class="sheet">{_header(briefing)}{body}'
+        f"{footer}</div></div>"
+        "</body></html>\n"
+    )
