@@ -19,6 +19,14 @@ def test_eval_data_files_are_consistent() -> None:
     assert [i.id for i in items.items] == [g.id for g in labels]
 
 
+def test_sector_news_gold_labels_name_a_tracked_sector() -> None:
+    """Sector news must fall in one of the seven sectors the briefing tracks."""
+    for line in (ROOT / "eval" / "labels.jsonl").read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        if record["label"] == "sector_news":
+            assert record["sector"] is not None, record["id"]
+
+
 def test_metrics_compute_accuracy_and_per_label_precision_recall() -> None:
     gold = [Label.RISK, Label.RISK, Label.NEW_RELEASE, Label.IRRELEVANT]
     predicted: list[Label | None] = [Label.RISK, Label.NEW_RELEASE, Label.NEW_RELEASE, None]
@@ -66,3 +74,25 @@ def test_run_eval_rejects_mismatched_ids() -> None:
 
     with pytest.raises(ValueError, match="ids"):
         run_eval(items, gold, EchoProvider(), TokenBudget(max_tokens=100))
+
+
+HOLDOUT = ROOT / "eval" / "holdout"
+
+
+def test_holdout_files_are_consistent_and_separate_from_eval_set() -> None:
+    items = load_items(HOLDOUT / "items.jsonl")
+    labels = load_labels(HOLDOUT / "labels.jsonl")
+    tuning = load_items(ROOT / "eval" / "items.jsonl").items
+
+    assert items.errors == []
+    assert [i.id for i in items.items] == [g.id for g in labels]
+    assert not {str(i.url) for i in items.items} & {str(i.url) for i in tuning}
+    assert not {i.title for i in items.items} & {i.title for i in tuning}
+
+
+def test_prompt_contains_no_holdout_items() -> None:
+    from ai_radar.classify import SYSTEM_PROMPT
+
+    prompt = SYSTEM_PROMPT.lower()
+    for item in load_items(HOLDOUT / "items.jsonl").items:
+        assert item.title.lower() not in prompt

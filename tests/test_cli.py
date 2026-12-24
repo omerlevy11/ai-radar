@@ -144,7 +144,8 @@ def test_invalid_input_lines_are_reported_on_stderr(
 
     code = main(_args(tmp_path, bad), provider_factory=_factory(FakeProvider()))
 
-    assert code == 0
+    # Every line invalid: fail rather than write an empty briefing.
+    assert code == 1
     assert "skipped 1 invalid input line" in capsys.readouterr().err
 
 
@@ -292,3 +293,119 @@ def test_run_rejects_blank_or_invalid_recipient(tmp_path: Path, address: str) ->
 
     assert info.value.code == 2
     assert provider.calls == 0
+
+
+class FailingProvider:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
+        self.calls += 1
+        raise ProviderError("429 quota exceeded", retryable=True)
+
+
+def test_run_fails_and_does_not_email_when_no_item_could_be_classified(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A broken model call must not go out as a false 'Quiet day'."""
+    mailer = RecordingMailer()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+
+    failing = FailingProvider()
+    code = main(argv, provider_factory=lambda model: failing, mailer_factory=mailer.factory)
+
+    assert code == 1
+    assert mailer.calls == []
+    assert "could not be classified" in capsys.readouterr().err
+
+
+def test_run_success_message_does_not_print_recipient_addresses(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Scheduled runs print to public CI logs."""
+    mailer = RecordingMailer()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "secret@example.com")
+
+    code = main(argv, provider_factory=_factory(FakeProvider()), mailer_factory=mailer.factory)
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "secret@example.com" not in captured.out + captured.err
+    assert "Briefing emailed to 1 recipient(s)" in captured.out
+
+
+class InvalidOutputProvider:
+    def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
+        return LLMResponse(text="not json", input_tokens=10, output_tokens=1)
+
+
+def test_run_fails_when_every_model_answer_is_invalid(tmp_path: Path) -> None:
+    mailer = RecordingMailer()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+    provider = InvalidOutputProvider()
+
+    code = main(argv, provider_factory=lambda model: provider, mailer_factory=mailer.factory)
+
+    assert code == 1
+    assert mailer.calls == []
+
+
+IRRELEVANT = json.dumps(
+    {"label": "irrelevant", "importance": 1, "reason": "", "sector": None, "company": None}
+)
+
+
+class FirstIrrelevantThenFailing:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
+        self.calls += 1
+        if self.calls == 1:
+            return LLMResponse(text=IRRELEVANT, input_tokens=10, output_tokens=1)
+        raise ProviderError("500 server error", retryable=False)
+
+
+def test_run_fails_when_briefing_would_be_quiet_but_items_are_unclassified(
+    tmp_path: Path,
+) -> None:
+    mailer = RecordingMailer()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+    provider = FirstIrrelevantThenFailing()
+
+    code = main(argv, provider_factory=lambda model: provider, mailer_factory=mailer.factory)
+
+    assert code == 1
+    assert mailer.calls == []
+
+
+def test_run_fails_when_every_input_line_is_invalid(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text('{"id": "x"}\n{"id": "y"}\n', encoding="utf-8")
+    mailer = RecordingMailer()
+
+    code = main(
+        _args(tmp_path, bad, "--email-to", "a@example.com"),
+        provider_factory=_factory(FakeProvider()),
+        mailer_factory=mailer.factory,
+    )
+
+    assert code == 1
+    assert mailer.calls == []
+
+
+class IrrelevantProvider:
+    def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
+        return LLMResponse(text=IRRELEVANT, input_tokens=10, output_tokens=1)
+
+
+def test_real_quiet_day_is_still_emailed(tmp_path: Path) -> None:
+    mailer = RecordingMailer()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+    provider = IrrelevantProvider()
+
+    code = main(argv, provider_factory=lambda model: provider, mailer_factory=mailer.factory)
+
+    assert code == 0
+    ((html, _),) = mailer.calls
+    assert "Quiet day" in html

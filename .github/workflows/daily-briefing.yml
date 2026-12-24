@@ -1,0 +1,117 @@
+name: Daily briefing
+
+# Fetches the last 50 hours of news with feedbrief, classifies new stories
+# with Gemini and emails the briefing. Needs these repository secrets:
+# GEMINI_API_KEY, AI_RADAR_SMTP_HOST, AI_RADAR_SMTP_USER,
+# AI_RADAR_SMTP_PASSWORD and AI_RADAR_EMAIL_TO. See docs/schedule.md.
+
+on:
+  schedule:
+    # Off the hour: GitHub delays and can drop runs at the top of the hour.
+    - cron: "17 7 * * *"
+      timezone: "Asia/Jerusalem"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-briefing
+  cancel-in-progress: false
+
+env:
+  # Pinned so an unreviewed change to feedbrief can't run here with these secrets.
+  FEEDBRIEF_VERSION: 693e1b1298eba989b8a877d8145584825c93c0db
+
+jobs:
+  briefing:
+    # History lives in main's cache scope; runs on other branches would fork it.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.25"
+          cache: false
+      - name: Install
+        run: |
+          python -m pip install .
+          go install "github.com/omerlevy11/feedbrief/cmd/feedbrief@${FEEDBRIEF_VERSION}"
+
+      # History keeps stories from repeating. Each run saves a new cache
+      # entry; the newest one is restored.
+      - name: Restore history
+        uses: actions/cache/restore@v6
+        with:
+          path: history.sqlite
+          key: briefing-history-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: briefing-history-
+
+      - name: Fetch news
+        run: |
+          set +e
+          feedbrief --config .github/briefing/feeds.json --since 50h --json --timeout 30s > items.jsonl
+          code=$?
+          set -e
+          # 0: some feeds worked; 1: every feed failed; 2: config error.
+          if [ "$code" -ne 0 ]; then
+            echo "::error::feedbrief exited with code $code"
+            exit 1
+          fi
+          echo "Fetched $(wc -l < items.jsonl) stories"
+
+      - name: Classify and email
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AI_RADAR_SMTP_HOST: ${{ secrets.AI_RADAR_SMTP_HOST }}
+          AI_RADAR_SMTP_USER: ${{ secrets.AI_RADAR_SMTP_USER }}
+          AI_RADAR_SMTP_PASSWORD: ${{ secrets.AI_RADAR_SMTP_PASSWORD }}
+          AI_RADAR_EMAIL_TO: ${{ secrets.AI_RADAR_EMAIL_TO }}
+        run: >
+          ai-radar run --input items.jsonl --db history.sqlite --out briefing.html
+          --email-to "$AI_RADAR_EMAIL_TO"
+
+      # Saved only after a successful run: if classifying or emailing fails,
+      # the next run reports the same stories again instead of losing them.
+      - name: Save history
+        uses: actions/cache/save@v6
+        # The briefing is already sent; a cache error only risks repeats.
+        continue-on-error: true
+        with:
+          path: history.sqlite
+          key: briefing-history-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Email failure notice
+        # cancelled() covers the job timeout.
+        if: failure() || cancelled()
+        env:
+          AI_RADAR_SMTP_HOST: ${{ secrets.AI_RADAR_SMTP_HOST }}
+          AI_RADAR_SMTP_USER: ${{ secrets.AI_RADAR_SMTP_USER }}
+          AI_RADAR_SMTP_PASSWORD: ${{ secrets.AI_RADAR_SMTP_PASSWORD }}
+          AI_RADAR_EMAIL_TO: ${{ secrets.AI_RADAR_EMAIL_TO }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python -m ai_radar.notify_failure
+
+  # GitHub disables scheduled workflows in public repos after 60 days with
+  # no repository activity. Re-enabling this workflow through the API each
+  # day is reported to reset that counter without filler commits; GitHub
+  # does not document it. See docs/schedule.md.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Re-enable this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh api -X PUT "repos/${REPO}/actions/workflows/daily-briefing.yml/enable"

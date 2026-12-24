@@ -18,8 +18,11 @@ Label rules used:
 - `irrelevant`: not about AI, or not news (customer stories, tutorials,
   opinion, year-in-review, sponsored explainers).
 
-Distribution: 24 irrelevant, 10 new_release, 10 sector_news, 4 risk,
+Distribution: 28 irrelevant, 10 new_release, 6 sector_news, 4 risk,
 2 company. Risk and company are thin, so their scores are noisy.
+On 2026-12-24 four disputed items (e34, e36, e40, e49) were relabeled
+from sector_news to irrelevant, so scores before and after that date are
+not directly comparable.
 
 Run it (uses the real model and your `GEMINI_API_KEY`):
 

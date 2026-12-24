@@ -50,3 +50,58 @@ To remove the task: `schtasks /Delete /TN "AI Radar"`.
 ```cron
 0 7 * * * . "$HOME/.ai-radar-env" && <your digest command> | ai-radar run --db "$HOME/ai-radar/history.sqlite" --out "$HOME/ai-radar/briefing.html" >> "$HOME/ai-radar/run.log" 2>&1
 ```
+
+## Run it daily in GitHub Actions (no computer needed)
+
+`.github/workflows/daily-briefing.yml` runs every day at 07:17 Israel time
+(GitHub's `timezone: Asia/Jerusalem`). It installs feedbrief at a pinned
+commit, fetches the last 50 hours from `.github/briefing/feeds.json`,
+classifies new stories and emails the briefing.
+
+### Secrets
+
+The repository is public, so its Actions logs are public too. Keys and
+addresses live only in repository secrets, which GitHub masks in logs.
+Add these in Settings > Secrets and variables > Actions > New repository
+secret, or with `gh secret set NAME --repo omerlevy11/ai-radar`, which
+prompts for the value so it never lands in your shell history:
+
+| Secret | Value |
+|---|---|
+| `GEMINI_API_KEY` | your Gemini API key |
+| `AI_RADAR_SMTP_HOST` | e.g. `smtp.gmail.com` |
+| `AI_RADAR_SMTP_USER` | the mail account that sends |
+| `AI_RADAR_SMTP_PASSWORD` | for Gmail, an app password |
+| `AI_RADAR_EMAIL_TO` | where the briefing goes |
+
+Then start one run by hand from the Actions tab (Daily briefing > Run
+workflow) to check it.
+
+### How it behaves
+
+- **History:** `history.sqlite` is kept in the Actions cache between runs,
+  so stories don't repeat. GitHub removes cache entries unused for 7 days,
+  so after a week of failed or skipped runs the next briefing may repeat
+  recent stories once.
+- **Failures:** if any step fails or the job times out, the run emails a
+  short notice with a link to the run, and GitHub also emails the person
+  who last changed the schedule. If installing AI Radar itself fails, only
+  GitHub's email is sent. History is saved only after a successful run, so a failed day's
+  stories are reported again the next day. The window is 50 hours, so
+  after two failed days in a row the first day's stories are lost.
+- **No false quiet days:** if every input line is invalid, or stories
+  could not be classified (Gemini errors, invalid answers or the token
+  limit) and the briefing would otherwise be empty or quiet, the run fails
+  instead of emailing "Quiet day". feedbrief fails the run only when every
+  feed fails; single failing feeds show only in the run log.
+- **Timing:** GitHub can start scheduled runs late under load, and can
+  drop them at busy times; the odd minute (:17) reduces that.
+- **60 days:** GitHub disables scheduled workflows in a public repository
+  after 60 days without repository activity (commits, merges). A disabled
+  schedule sends no notice and no briefing. To prevent that without filler
+  commits, a small `keepalive` job re-enables the workflow through the API
+  on every scheduled run. GitHub does not document that this resets the
+  60-day counter; community keep-alive tools rely on it. If the schedule is
+  ever disabled anyway, re-enable it from the Actions tab or with
+  `gh workflow enable daily-briefing.yml`.
+- **Main only:** the job runs only on `main`, whose cache holds the history.
