@@ -83,15 +83,20 @@ workflow) to check it.
   so stories don't repeat. GitHub removes cache entries unused for 7 days,
   so after a week of failed or skipped runs the next briefing may repeat
   recent stories once.
-- **Failures:** if any step fails, the run emails a short notice with a
-  link to the run, and GitHub also emails the person who last changed the
-  schedule. History is saved only after a successful run, so a failed day's
+- **Failures:** if any step fails or the job times out, the run emails a
+  short notice with a link to the run, and GitHub also emails the person
+  who last changed the schedule. If installing AI Radar itself fails, only
+  GitHub's email is sent. History is saved only after a successful run, so a failed day's
   stories are reported again the next day.
-- **No false quiet days:** if no story could be classified because of
-  Gemini errors or the token limit, the run fails instead of emailing
-  "Quiet day".
+- **No false quiet days:** if every input line is invalid, or stories
+  could not be classified (Gemini errors, invalid answers or the token
+  limit) and the briefing would otherwise be empty or quiet, the run fails
+  instead of emailing "Quiet day". feedbrief fails the run only when every
+  feed fails; single failing feeds show only in the run log.
 - **Timing:** GitHub can start scheduled runs late under load, and can
   drop them at busy times; the odd minute (:17) reduces that.
 - **60 days:** GitHub disables scheduled workflows in a public repository
-  after 60 days without repository activity (commits, merges). Re-enable it
-  from the Actions tab or with `gh workflow enable daily-briefing.yml`.
+  after 60 days without repository activity (commits, merges). A disabled
+  schedule sends no notice and no briefing. Re-enable it from the Actions
+  tab or with `gh workflow enable daily-briefing.yml`.
+- **Main only:** the job runs only on `main`, whose cache holds the history.

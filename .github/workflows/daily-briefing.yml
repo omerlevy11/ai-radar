@@ -25,6 +25,8 @@ env:
 
 jobs:
   briefing:
+    # History lives in main's cache scope; runs on other branches would fork it.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -49,7 +51,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: history.sqlite
-          key: briefing-history-${{ github.run_id }}
+          key: briefing-history-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: briefing-history-
 
       - name: Fetch news
@@ -80,12 +82,15 @@ jobs:
       # the next run reports the same stories again instead of losing them.
       - name: Save history
         uses: actions/cache/save@v6
+        # The briefing is already sent; a cache error only risks repeats.
+        continue-on-error: true
         with:
           path: history.sqlite
-          key: briefing-history-${{ github.run_id }}
+          key: briefing-history-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Email failure notice
-        if: failure()
+        # cancelled() covers the job timeout.
+        if: failure() || cancelled()
         env:
           AI_RADAR_SMTP_HOST: ${{ secrets.AI_RADAR_SMTP_HOST }}
           AI_RADAR_SMTP_USER: ${{ secrets.AI_RADAR_SMTP_USER }}
