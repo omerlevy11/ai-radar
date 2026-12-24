@@ -1,0 +1,30 @@
+{"id": "h01", "label": "irrelevant", "sector": null, "note": null}
+{"id": "h02", "label": "new_release", "sector": null, "note": "Third-party app integration; irrelevant is defensible."}
+{"id": "h03", "label": "risk", "sector": null, "note": "Call for AI safety regulation; company is defensible."}
+{"id": "h04", "label": "company", "sector": null, "note": "Feature story on Anthropic's operations; irrelevant is defensible."}
+{"id": "h05", "label": "company", "sector": "cybersecurity", "note": "Acquisition of an AI security firm; sector_news is defensible."}
+{"id": "h06", "label": "risk", "sector": "cybersecurity", "note": "AI-driven attacks rising; sector_news is defensible."}
+{"id": "h07", "label": "new_release", "sector": null, "note": "New features plus pricing change; company is defensible."}
+{"id": "h08", "label": "irrelevant", "sector": null, "note": "Opinion piece; risk is defensible."}
+{"id": "h09", "label": "irrelevant", "sector": null, "note": null}
+{"id": "h10", "label": "irrelevant", "sector": null, "note": null}
+{"id": "h11", "label": "irrelevant", "sector": null, "note": "Surveillance tech, not clearly AI."}
+{"id": "h12", "label": "irrelevant", "sector": null, "note": null}
+{"id": "h13", "label": "irrelevant", "sector": null, "note": "Newsletter essay; sector_news healthcare is defensible."}
+{"id": "h14", "label": "irrelevant", "sector": null, "note": "New Datasette tool, not AI; new_release is defensible."}
+{"id": "h15", "label": "irrelevant", "sector": null, "note": "Quote post."}
+{"id": "h16", "label": "irrelevant", "sector": null, "note": null}
+{"id": "h17", "label": "irrelevant", "sector": null, "note": "Small library release; the bug was found by an AI model."}
+{"id": "h18", "label": "irrelevant", "sector": null, "note": null}
+{"id": "h19", "label": "irrelevant", "sector": null, "note": null}
+{"id": "h20", "label": "irrelevant", "sector": null, "note": "Product preview for artists; new_release is defensible."}
+{"id": "h21", "label": "irrelevant", "sector": null, "note": "Alignment research write-up; risk is defensible."}
+{"id": "h22", "label": "new_release", "sector": "finance_fintech", "note": "Finance-specific product; sector_news is defensible."}
+{"id": "h23", "label": "irrelevant", "sector": null, "note": "Safety policy explainer; risk is defensible."}
+{"id": "h24", "label": "company", "sector": null, "note": null}
+{"id": "h25", "label": "new_release", "sector": null, "note": "New access program; company is defensible."}
+{"id": "h26", "label": "irrelevant", "sector": null, "note": "Research assessment of a security agent; new_release is defensible."}
+{"id": "h27", "label": "irrelevant", "sector": null, "note": "Speed-up write-up, title only; new_release is defensible."}
+{"id": "h28", "label": "irrelevant", "sector": null, "note": null}
+{"id": "h29", "label": "irrelevant", "sector": null, "note": "Research method, title only."}
+{"id": "h30", "label": "irrelevant", "sector": null, "note": null}

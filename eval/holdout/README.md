@@ -1,0 +1,33 @@
+# Held-out eval set
+
+30 real public news items (h01 to h30, published 21 to 24 December 2026)
+from the same feeds as the main eval set, with hand-assigned labels. Use it
+to check prompt changes: the main 50-item set has been used to tune the
+prompt, so its scores are optimistic.
+
+Rules:
+
+- Never tune the prompt on these items or add them as examples. A test
+  checks that no held-out title appears in the prompt.
+- Labels follow the same rules as [../README.md](../README.md). `note`
+  marks items where another label is also defensible (16 of 30).
+
+Run it:
+
+```sh
+ai-radar eval --items eval/holdout/items.jsonl --labels eval/holdout/labels.jsonl
+```
+
+Distribution: 21 irrelevant, 4 new_release, 3 company, 2 risk,
+0 sector_news.
+
+Limits:
+
+- **No sector news.** None of these items is sector news, so this set
+  cannot measure sector recall. Add sector items before judging a sector
+  change.
+- **Few lab blog posts.** Company blogs posted little after 18 December:
+  OpenAI 6, Hugging Face 2, Google Research 2, DeepMind 1, NVIDIA 0. Most
+  misses on the main set were lab blog posts, so this set under-tests them.
+- **Trimmed summaries.** 13 long summaries were cut to 166 characters (the
+  longest in the main set). The two Google Research items repeat the title.
