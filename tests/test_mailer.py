@@ -72,7 +72,7 @@ def test_settings_from_env_names_missing_variable(missing: str) -> None:
         SmtpSettings.from_env(env)
 
 
-@pytest.mark.parametrize("port", ["smtp", "\u00b2", "0", "70000", "-1"])
+@pytest.mark.parametrize("port", ["smtp", "\u00b2", "0", "70000", "-1", "9" * 5000])
 def test_settings_from_env_rejects_bad_port(port: str) -> None:
     with pytest.raises(MailError, match="AI_RADAR_SMTP_PORT"):
         SmtpSettings.from_env({**ENV, "AI_RADAR_SMTP_PORT": port})

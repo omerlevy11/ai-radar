@@ -44,7 +44,9 @@ class SmtpSettings:
                 # smtplib encodes credentials as ASCII; never echo the value back.
                 raise MailError(f"{name} must contain only ASCII characters")
         raw_port = env.get("AI_RADAR_SMTP_PORT", "").strip() or str(DEFAULT_PORT)
-        if not (raw_port.isascii() and raw_port.isdigit() and 1 <= int(raw_port) <= 65535):
+        if not (raw_port.isascii() and raw_port.isdigit() and len(raw_port) <= 5) or not (
+            1 <= int(raw_port) <= 65535
+        ):
             raise MailError("AI_RADAR_SMTP_PORT must be a number from 1 to 65535")
         sender = env.get("AI_RADAR_EMAIL_FROM", "").strip() or user
         return cls(host=host, port=int(raw_port), user=user, password=password, sender=sender)

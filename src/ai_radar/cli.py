@@ -172,7 +172,7 @@ def main(
         try:
             mailer(html, args.email_to, briefing.day)
         except MailError as exc:
-            print(f"error: email not sent: {exc}", file=sys.stderr)
+            print(f"error: email: {exc}", file=sys.stderr)
             return 1
         print(f"Briefing emailed to {', '.join(args.email_to)}")
     return 0
