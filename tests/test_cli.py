@@ -392,3 +392,20 @@ def test_run_fails_when_every_input_line_is_invalid(tmp_path: Path) -> None:
 
     assert code == 1
     assert mailer.calls == []
+
+
+class IrrelevantProvider:
+    def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
+        return LLMResponse(text=IRRELEVANT, input_tokens=10, output_tokens=1)
+
+
+def test_real_quiet_day_is_still_emailed(tmp_path: Path) -> None:
+    mailer = RecordingMailer()
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+    provider = IrrelevantProvider()
+
+    code = main(argv, provider_factory=lambda model: provider, mailer_factory=mailer.factory)
+
+    assert code == 0
+    ((html, _),) = mailer.calls
+    assert "Quiet day" in html

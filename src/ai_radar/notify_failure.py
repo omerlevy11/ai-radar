@@ -27,7 +27,7 @@ def build_notice(env: Mapping[str, str], day: date) -> EmailMessage:
         message["To"] = recipient
     except ValueError as exc:
         raise MailError(f"invalid email header: {exc}") from None
-    text = "Today's AI Radar run failed. If no briefing arrived, its stories come tomorrow."
+    text = "Today's AI Radar run failed. It will try again tomorrow."
     link = f"Details: {run_url}" if run_url else ""
     message.set_content(f"{text}\n{link}\n")
     message.add_alternative(f"<p>{html.escape(text)}</p><p>{html.escape(link)}</p>", subtype="html")
