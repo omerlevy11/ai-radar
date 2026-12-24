@@ -9,7 +9,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, HttpUrl, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, ValidationError
 
 
 class _Strict(BaseModel):
@@ -30,6 +30,8 @@ class NewsItem(_Strict):
     published_at: AwareDatetime | None
     summary: str
     also_reported_by: list[AlsoReported]
+    # feedbrief: how many independent trusted outlets reported the story.
+    confirmed_by: int | None = Field(default=None, ge=0)
 
 
 @dataclass(frozen=True)

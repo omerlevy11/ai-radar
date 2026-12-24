@@ -115,6 +115,9 @@ def main(
         print(f"warning: skipped {len(read.errors)} invalid input line(s)", file=sys.stderr)
         for error in read.errors:
             print(f"  line {error.line}: {error.message}", file=sys.stderr)
+    if read.errors and not read.items:
+        print("error: every input line was invalid; no briefing written", file=sys.stderr)
+        return 1
 
     history = History(args.db)
     try:
@@ -123,6 +126,7 @@ def main(
 
         usage = TokenUsage()
         entries: list[BriefingEntry] = []
+        unclassified = 0
         if fresh:
             try:
                 provider = provider_factory(args.model)
@@ -148,6 +152,7 @@ def main(
                     "limits; unclassified items will be retried next run",
                     file=sys.stderr,
                 )
+            unclassified = sum(1 for r in run.results if r.classification is None)
             now = datetime.now(UTC)
             for result in run.results:
                 if result.classification is None:
@@ -160,6 +165,14 @@ def main(
                 history.record(result.item, seen_at=now)
 
         briefing = build_briefing(entries, datetime.now(UTC).date())
+        if unclassified and (not entries or briefing.quiet):
+            # Writing or emailing now would report a false "Quiet day".
+            print(
+                f"error: {unclassified} item(s) could not be classified (model errors, "
+                "invalid answers or token limit); no briefing written or emailed",
+                file=sys.stderr,
+            )
+            return 1
         html = render_html(briefing)
         Path(args.out).write_text(html, encoding="utf-8")
     finally:
@@ -174,7 +187,8 @@ def main(
         except MailError as exc:
             print(f"error: email: {exc}", file=sys.stderr)
             return 1
-        print(f"Briefing emailed to {', '.join(args.email_to)}")
+        # Addresses stay out of the output: scheduled runs log to public CI.
+        print(f"Briefing emailed to {len(args.email_to)} recipient(s)")
     return 0
 
 
