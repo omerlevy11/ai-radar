@@ -164,23 +164,6 @@ def _section(title: str, entries: list[BriefingEntry]) -> str:
     return f"<h2>{escape(title)}</h2><ul>{items}</ul>"
 
 
-def _run_notes_footer(notes: RunNotes) -> str:
-    lines = []
-    if notes.failed_feeds:
-        count = len(notes.failed_feeds)
-        noun = "feed" if count == 1 else "feeds"
-        lines.append(f"{count} {noun} could not be read: {', '.join(notes.failed_feeds)}.")
-    if notes.unclassified:
-        noun = "story" if notes.unclassified == 1 else "stories"
-        lines.append(
-            f"{notes.unclassified} {noun} could not be classified and will be retried next run."
-        )
-    if not lines:
-        return ""
-    items = "".join(f"<li>{escape(line)}</li>" for line in lines)
-    return f'<footer class="run-notes"><ul>{items}</ul></footer>'
-
-
 def render_html(briefing: Briefing, notes: RunNotes | None = None) -> str:
     day = briefing.day.isoformat()
     if briefing.quiet:
@@ -204,3 +187,20 @@ def render_html(briefing: Briefing, notes: RunNotes | None = None) -> str:
         f'<body><h1>AI Radar</h1><p class="date">{day}</p>{body}'
         f"{_run_notes_footer(notes or RunNotes())}</body></html>\n"
     )
+
+
+def _run_notes_footer(notes: RunNotes) -> str:
+    lines = []
+    if notes.failed_feeds:
+        count = len(notes.failed_feeds)
+        noun = "feed" if count == 1 else "feeds"
+        lines.append(f"{count} {noun} could not be read: {', '.join(notes.failed_feeds)}.")
+    if notes.unclassified:
+        noun = "story" if notes.unclassified == 1 else "stories"
+        lines.append(
+            f"{notes.unclassified} {noun} could not be classified and will be retried next run."
+        )
+    if not lines:
+        return ""
+    items = "".join(f"<li>{escape(line)}</li>" for line in lines)
+    return f'<footer class="run-notes"><ul>{items}</ul></footer>'
