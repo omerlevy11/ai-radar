@@ -1,6 +1,6 @@
 name: Daily briefing
 
-# Fetches the last 50 hours of news with feedbrief, classifies new stories
+# Fetches the last 100 hours of news with feedbrief, classifies new stories
 # with Gemini and emails the briefing. Needs these repository secrets:
 # GEMINI_API_KEY, AI_RADAR_SMTP_HOST, AI_RADAR_SMTP_USER,
 # AI_RADAR_SMTP_PASSWORD and AI_RADAR_EMAIL_TO. See docs/schedule.md.
@@ -95,10 +95,12 @@ jobs:
           key: briefing-history-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: briefing-history-
 
+      # 100 hours: stories survive three failed days in a row, with four hours
+      # to spare for late starts. History drops the ones already reported.
       - name: Fetch news
         run: |
           set +e
-          feedbrief --config .github/briefing/feeds.json --since 50h --json --timeout 30s > items.jsonl 2> feed-errors.log
+          feedbrief --config .github/briefing/feeds.json --since 100h --json --timeout 30s > items.jsonl 2> feed-errors.log
           code=$?
           cat feed-errors.log >&2
           set -e

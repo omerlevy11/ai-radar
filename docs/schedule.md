@@ -55,7 +55,7 @@ To remove the task: `schtasks /Delete /TN "AI Radar"`.
 
 `.github/workflows/daily-briefing.yml` runs every day at 07:17 Israel time
 (GitHub's `timezone: Asia/Jerusalem`). It installs feedbrief at a pinned
-commit, fetches the last 50 hours from `.github/briefing/feeds.json`,
+commit, fetches the last 100 hours from `.github/briefing/feeds.json`,
 classifies new stories and emails the briefing.
 
 ### Secrets
@@ -86,9 +86,11 @@ workflow) to check it.
 - **Failures:** if any step fails or the job times out, the run emails a
   short notice with a link to the run, and GitHub also emails the person
   who last changed the schedule. If installing AI Radar itself fails, only
-  GitHub's email is sent. History is saved only after a successful run, so a failed day's
-  stories are reported again the next day. The window is 50 hours, so
-  after two failed days in a row the first day's stories are lost.
+  GitHub's email is sent. History is saved only after a successful run, so a
+  failed run's stories are reported by the next one: the backup run the same
+  morning, or the next day's run. The window is 100 hours, so
+  stories survive three failed days in a row; after a fourth, the first
+  day's stories are lost.
 - **No false quiet days:** if every input line is invalid, or stories
   could not be classified (Gemini errors, invalid answers or the token
   limit) and the briefing would otherwise be empty or quiet, the run fails
