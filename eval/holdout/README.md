@@ -33,3 +33,15 @@ Limits:
   misses on the main set were lab blog posts, so this set under-tests them.
 - **Trimmed summaries.** 13 long summaries were cut to 166 characters (the
   longest in the main set). 14 items repeat the title as the summary.
+
+## Sector tag check (written 2026-12-25, before any run)
+
+The sector tag prompt (#32) is judged on a new batch of about 40 stories
+published after 2026-12-25, not on the 70 above, which have been looked at.
+The batch gets gold labels and sector tags before any model run on it.
+Adopt the prompt only if, averaged over two runs on that batch: sector tag
+precision is at least 0.80, sector tag recall is at least 0.60, and label
+accuracy is not lower than main's on the same batch. On the 70 stories
+above, label accuracy must also not drop by more than one story on
+average (regression check only). No prompt edits after seeing the new
+batch's results; a changed prompt needs another new batch.
