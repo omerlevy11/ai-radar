@@ -36,6 +36,8 @@ class BriefingEntry:
     item: NewsItem
     classification: Classification
     status: StoryStatus
+    # Set when the reader already got this news on an earlier day.
+    reported_on: date | None = None
 
 
 @dataclass
@@ -48,6 +50,7 @@ class Briefing:
     sectors: dict[Sector | None, list[BriefingEntry]] = field(default_factory=dict)
     # Relevant stories over a section's cap, most important first.
     more: list[BriefingEntry] = field(default_factory=list)
+    already_reported: list[BriefingEntry] = field(default_factory=list)
 
     @property
     def quiet(self) -> bool:
@@ -56,7 +59,7 @@ class Briefing:
     @property
     def story_count(self) -> int:
         sections = [self.top, self.new_releases, self.risks, self.companies, self.more]
-        return sum(len(s) for s in [*sections, *self.sectors.values()])
+        return sum(len(s) for s in [*sections, self.already_reported, *self.sectors.values()])
 
 
 @dataclass(frozen=True)
@@ -82,8 +85,10 @@ def build_briefing(
         key=lambda e: (e.classification.importance, _outlet_count(e.item)),
         reverse=True,
     )
-    briefing = Briefing(day=day, top=ranked[:TOP_COUNT])
-    for entry in ranked[TOP_COUNT:]:
+    fresh = [e for e in ranked if e.reported_on is None]
+    already_reported = [e for e in ranked if e.reported_on is not None]
+    briefing = Briefing(day=day, top=fresh[:TOP_COUNT], already_reported=already_reported)
+    for entry in fresh[TOP_COUNT:]:
         label = entry.classification.label
         if label is Label.NEW_RELEASE:
             bucket = briefing.new_releases
@@ -210,6 +215,13 @@ def adds_to_title(reason: str, title: str, threshold: float = 0.8) -> bool:
     return overlap < threshold
 
 
+def _already_reported_mark(entry: BriefingEntry) -> str:
+    if entry.reported_on is None:
+        return ""
+    day = f"{entry.reported_on:%B} {entry.reported_on.day}"
+    return f'<span class="update">Already reported {day}</span>'
+
+
 def _update_mark(entry: BriefingEntry) -> str:
     return '<span class="update">Update</span>' if entry.status is StoryStatus.UPDATE else ""
 
@@ -273,7 +285,7 @@ def _more_section(entries: list[BriefingEntry], room: int) -> str:
     lines: list[str] = []
     for entry in entries:
         line = (
-            f"<li>{_update_mark(entry)}"
+            f"<li>{_update_mark(entry)}{_already_reported_mark(entry)}"
             f'<a href="{escape(str(entry.item.url))}">{escape(entry.item.title)}</a>'
             f" ({escape(entry.item.source)})</li>"
         )
@@ -329,8 +341,8 @@ def render_html(briefing: Briefing, notes: RunNotes | None = None) -> str:
             _sectors_section(briefing.sectors),
         ]
         body = "".join(parts)
-        room = MAX_BODY_BYTES - len((body + footer).encode())
-        body += _more_section(briefing.more, room)
+    room = MAX_BODY_BYTES - len((body + footer).encode())
+    body += _more_section([*briefing.more, *briefing.already_reported], room)
     return (
         "<!DOCTYPE html>\n"
         '<html lang="en"><head><meta charset="utf-8">'

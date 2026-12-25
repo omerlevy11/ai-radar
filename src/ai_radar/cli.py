@@ -4,9 +4,10 @@ import argparse
 import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from ai_radar.already_reported import find_already_reported
 from ai_radar.briefing import BriefingEntry, RunNotes, build_briefing, render_html
 from ai_radar.classify import (
     Classifier,
@@ -27,6 +28,7 @@ from ai_radar.same_event import group_stories
 
 DEFAULT_MAX_TOKENS = 200_000
 DEFAULT_RPM = 10.0
+ALREADY_REPORTED_WINDOW = timedelta(days=7)
 RPM_HELP = "space model calls to stay under this rate; 0 disables pacing (default 10)"
 
 ProviderFactory = Callable[[str], LLMProvider]
@@ -152,6 +154,20 @@ def main(
                     file=sys.stderr,
                 )
             reports_of = {group.story.id: group.members for group in grouping.groups}
+            earlier = history.reported_since(datetime.now(UTC) - ALREADY_REPORTED_WINDOW)
+            # A known link with new text is an update, so only unseen links are checked.
+            unseen = [
+                group.story
+                for group in grouping.groups
+                if all(statuses[r.id] is StoryStatus.NEW for r in group.members)
+            ]
+            already = find_already_reported(unseen, earlier, classifier.complete, budget, usage)
+            if already.error:
+                print(
+                    f"warning: stories were not compared with earlier days: {already.error}",
+                    file=sys.stderr,
+                )
+            reported_on = already.reported_on
             run = classifier.classify([group.story for group in grouping.groups])
             usage.add(run.usage)
             if run.budget_exhausted:
@@ -178,14 +194,15 @@ def main(
                 reports = reports_of[result.item.id]
                 updated = any(statuses[r.id] is StoryStatus.UPDATE for r in reports)
                 status = StoryStatus.UPDATE if updated else StoryStatus.NEW
-                entries.append(BriefingEntry(result.item, result.classification, status))
+                day = reported_on.get(result.item.id)
+                entries.append(BriefingEntry(result.item, result.classification, status, day))
 
         briefing = build_briefing(entries, datetime.now(UTC).date())
         if unclassified and (not entries or briefing.quiet):
-            # Writing or emailing now would report a false "Quiet day". The
-            # classified items are all irrelevant: record them so that retries
-            # get past them.
-            _record(history, entries, reports_of)
+            # Writing or emailing now would report a false "Quiet day". Record
+            # the irrelevant items so that retries get past them.
+            irrelevant = [e for e in entries if e.classification.label is Label.IRRELEVANT]
+            _record(history, irrelevant, reports_of)
             print(
                 f"error: {unclassified} item(s) could not be classified (model errors, "
                 "invalid answers or token limit); no briefing written or emailed",
