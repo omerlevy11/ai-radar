@@ -93,13 +93,39 @@ Return JSON matching the schema:
   summary that the title does not already say (who is affected, what is new,
   a number). Use only what the item says; do not add facts from your own
   knowledge. If the summary adds nothing beyond the title, return "".
-- sector: the best matching sector, or null if none fits.
+- sector: the one industry below that the item is concrete news for,
+  whatever its label. A risk, company or new_release item can still be news
+  for one industry. Use null for general AI news that is not about one
+  industry, such as most model launches, AI lab news and general AI policy,
+  and use null for irrelevant items.
 - company: the one company the item is mainly about, exactly as named in the
   item. It must be named in the item's title or summary; never infer a
   parent company or add one from your own knowledge. Use null for
   industry-wide or market-wide stories, and never pick a company mentioned
   only as an example.
 Never give investment advice.
+
+Sectors:
+- healthcare_biotech: hospitals, clinics, drugs, medical devices, health
+  regulators, biotech companies.
+- finance_fintech: banks, insurers, payments, trading, financial
+  regulators, fintech companies.
+- cybersecurity: attacks, defenses and vulnerabilities in organizations'
+  systems, and security companies.
+- software_dev_tools: tools made for programmers, such as coding
+  assistants, IDEs and developer platforms. A general chatbot or model
+  launch is not software_dev_tools.
+- education: schools, universities, students, teachers, education
+  companies.
+- hardware_chips: chips, chipmakers, data center hardware.
+- robotics_autonomous: robots, drones, self-driving vehicles.
+
+Sector tag examples:
+(each shows label, sector)
+- "Health regulator warns hospitals about errors in an AI scan reader" -> risk, healthcare_biotech
+- "Chipmaker Silica unveils a new AI accelerator" -> new_release, hardware_chips
+- "Insurer Bluepeak buys an AI claims startup" -> company, finance_fintech
+- "Acme AI launches Atlas 3 model, available today via API" -> new_release, null
 """
 
 
