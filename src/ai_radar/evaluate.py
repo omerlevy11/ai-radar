@@ -62,6 +62,14 @@ class Metrics:
 
 
 @dataclass(frozen=True)
+class SectorMistake:
+    id: str
+    title: str
+    gold: Sector | None
+    predicted: Sector | None
+
+
+@dataclass(frozen=True)
 class Mistake:
     id: str
     title: str
@@ -75,6 +83,8 @@ class EvalReport:
     usage: TokenUsage
     mistakes: list[Mistake] = field(default_factory=list)
     failures: Counter[str] = field(default_factory=Counter)
+    sector_tags: LabelScore = field(default_factory=lambda: LabelScore(0.0, 0.0, 0))
+    sector_mistakes: list[SectorMistake] = field(default_factory=list)
 
 
 def load_labels(path: str | Path) -> list[GoldLabel]:
@@ -105,6 +115,25 @@ def compute_metrics(gold: list[Label], predicted: list[Label | None]) -> Metrics
     )
 
 
+def compute_sector_tag_score(
+    gold: list[Sector | None], predicted: list[Sector | None], classified: list[bool]
+) -> LabelScore:
+    """Score the sector tag on every classified item, whatever its label.
+
+    Precision: share of given tags that match the gold sector. Recall: share
+    of gold sector tags the model gave. Items that failed are left out.
+    """
+    pairs = [(g, p) for g, p, ok in zip(gold, predicted, classified, strict=True) if ok]
+    hits = sum(1 for g, p in pairs if g is not None and g is p)
+    given = sum(1 for _, p in pairs if p is not None)
+    support = sum(1 for g, _ in pairs if g is not None)
+    return LabelScore(
+        precision=hits / given if given else 0.0,
+        recall=hits / support if support else 0.0,
+        support=support,
+    )
+
+
 def run_eval(
     items: list[NewsItem],
     gold: list[GoldLabel],
@@ -123,7 +152,22 @@ def run_eval(
         if p is not None and g is not p
     ]
     failures = Counter(r.error for r in run.results if r.error is not None)
-    return EvalReport(compute_metrics(gold_labels, predicted), run.usage, mistakes, failures)
+    classified = [r.classification is not None for r in run.results]
+    gold_sectors = [g.sector for g in gold]
+    tags = [r.classification.sector if r.classification else None for r in run.results]
+    sector_mistakes = [
+        SectorMistake(id=item.id, title=item.title, gold=g, predicted=p)
+        for item, g, p, ok in zip(items, gold_sectors, tags, classified, strict=True)
+        if ok and g is not p
+    ]
+    return EvalReport(
+        compute_metrics(gold_labels, predicted),
+        run.usage,
+        mistakes,
+        failures,
+        compute_sector_tag_score(gold_sectors, tags, classified),
+        sector_mistakes,
+    )
 
 
 def format_report(report: EvalReport) -> str:
@@ -145,6 +189,17 @@ def format_report(report: EvalReport) -> str:
     for x in report.mistakes:
         predicted = x.predicted.value if x.predicted else "failed"
         lines.append(f"  {x.id} {x.gold.value} -> {predicted}: {x.title}")
+    tags = report.sector_tags
+    lines += [
+        "",
+        f"Sector tags (any label): precision {tags.precision:.2f}  recall {tags.recall:.2f}"
+        f"  gold tags {tags.support}",
+        "Wrong sector tags (gold -> predicted):",
+    ]
+    for t in report.sector_mistakes:
+        gold_tag = t.gold.value if t.gold else "none"
+        predicted_tag = t.predicted.value if t.predicted else "none"
+        lines.append(f"  {t.id} {gold_tag} -> {predicted_tag}: {t.title}")
     lines.append(
         f"\nTokens: {report.usage.input_tokens} in, {report.usage.output_tokens} out "
         f"({report.usage.calls} calls)"
