@@ -121,7 +121,8 @@ def test_token_limit_stops_calls_and_skipped_items_are_retried_next_run(
     retry = FakeProvider()
     main(_args(tmp_path, FIXTURES / "items.jsonl"), provider_factory=_factory(retry))
 
-    assert retry.calls == 1
+    # Only the skipped item: compared with the reported headline, then classified.
+    assert retry.calls == 2
 
 
 def test_missing_api_key_exits_with_error(

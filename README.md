@@ -48,6 +48,7 @@ news digest CLI ──JSONL──> ai-radar run ──> briefing.html
                               ├─ validate items (strict schema, bad lines skipped)
                               ├─ SQLite history: skip repeats, mark updates
                               ├─ Gemini: merge reports of the same event (one call)
+                              ├─ Gemini: mark news reported on earlier days (one call)
                               ├─ Gemini: label, importance, one-line reason
                               │    (schema-validated JSON, paced, retried)
                               └─ build sections, escape everything, write HTML
@@ -63,11 +64,15 @@ news digest CLI ──JSONL──> ai-radar run ──> briefing.html
    report the same event. They become one entry, led by the report with the
    fullest summary, with every report linked. If the call fails, the stories
    stay separate and the run continues.
-4. **Classification.** Each new or updated item is labeled `new_release`,
+4. **Already reported.** One more Gemini call compares new stories with the
+   headlines shown in the last seven days. News the reader already got under
+   another link moves to "More stories", marked with the day it was first
+   reported. It is never dropped.
+5. **Classification.** Each new or updated item is labeled `new_release`,
    `risk`, `company`, `sector_news` or `irrelevant`, with an importance score
    (1 to 10) and a one-line reason. The model's JSON is validated against a
    schema; invalid output or API errors are recorded and the run continues.
-5. **Briefing.** Top three items, then new releases, risks, companies to
+6. **Briefing.** Top three items, then new releases, risks, companies to
    watch and news by sector, each capped at five. Equally important stories
    are ordered by how many outlets report them. Relevant stories over a
    cap are listed as one-line links under "More stories". If those links
@@ -189,11 +194,11 @@ eval miss, so it also makes this set slightly optimistic.
   model often has little to go on.
 - **Updates are text-based.** A reworded summary of the same story counts
   as an update.
-- **Merging covers one run.** Another outlet's report of an event from an
-  earlier day still shows as a new story. Checked only on
-  small samples with real Gemini: on 15 real stories it merged all 5
-  duplicate pairs and none of 5 near-misses, and on 70 real stories without
-  duplicates it merged nothing.
+- **Matching events relies on the model.** Merging reports of one event was
+  checked only on small samples with real Gemini: on 15 real stories it
+  merged all 5 duplicate pairs and none of 5 near-misses, and on 70 real
+  stories without duplicates it merged nothing. Matching against earlier
+  days has not been checked with real Gemini yet.
 - **Free-tier limits.** Google sets and can change the free tier's rate
   limits and terms. Free-tier inputs may be used by Google to improve its
   products; AI Radar only sends public news text.
