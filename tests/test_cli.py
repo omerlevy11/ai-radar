@@ -283,6 +283,47 @@ def test_run_reports_send_failure_but_keeps_file(
     assert "could not send email" in capsys.readouterr().err
 
 
+def test_stories_from_a_failed_send_are_emailed_by_the_next_run(tmp_path: Path) -> None:
+    from ai_radar.mailer import MailError
+
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+    failing = RecordingMailer(MailError("could not send email via smtp.example.com:587"))
+    main(argv, provider_factory=_factory(FakeProvider()), mailer_factory=failing.factory)
+    working = RecordingMailer()
+
+    code = main(argv, provider_factory=_factory(FakeProvider()), mailer_factory=working.factory)
+
+    assert code == 0
+    ((html, _),) = working.calls
+    assert "Example Lab releases open-weight model" in html
+
+
+def test_stories_are_not_emailed_again_after_a_successful_send(tmp_path: Path) -> None:
+    argv = _args(tmp_path, FIXTURES / "items.jsonl", "--email-to", "a@example.com")
+    mailer = RecordingMailer()
+    main(argv, provider_factory=_factory(FakeProvider()), mailer_factory=mailer.factory)
+    provider = FakeProvider()
+
+    main(argv, provider_factory=_factory(provider), mailer_factory=mailer.factory)
+
+    assert provider.calls == 0
+    assert "Quiet day" in mailer.calls[1][0]
+
+
+def test_stories_are_reported_again_when_the_briefing_file_cannot_be_written(
+    tmp_path: Path,
+) -> None:
+    argv = _args(tmp_path, FIXTURES / "items.jsonl")
+    unwritable = [*argv, "--out", str(tmp_path / "missing" / "briefing.html")]
+    with pytest.raises(FileNotFoundError):
+        main(unwritable, provider_factory=_factory(FakeProvider()))
+
+    main(argv, provider_factory=_factory(FakeProvider()))
+
+    html = (tmp_path / "briefing.html").read_text(encoding="utf-8")
+    assert "Example Lab releases open-weight model" in html
+
+
 @pytest.mark.parametrize("address", ["", "   ", "not-an-address"])
 def test_run_rejects_blank_or_invalid_recipient(tmp_path: Path, address: str) -> None:
     provider = FakeProvider()
@@ -377,6 +418,20 @@ def test_run_fails_when_briefing_would_be_quiet_but_items_are_unclassified(
 
     assert code == 1
     assert mailer.calls == []
+
+
+def test_irrelevant_items_are_not_classified_again_after_an_incomplete_run(
+    tmp_path: Path,
+) -> None:
+    """Otherwise a run cut short by the token limit could never get past them."""
+    argv = _args(tmp_path, FIXTURES / "items.jsonl")
+    incomplete = FirstIrrelevantThenFailing()
+    main(argv, provider_factory=lambda model: incomplete)
+    retry = FakeProvider()
+
+    main(argv, provider_factory=_factory(retry))
+
+    assert retry.calls == 1
 
 
 def test_run_fails_when_every_input_line_is_invalid(tmp_path: Path) -> None:

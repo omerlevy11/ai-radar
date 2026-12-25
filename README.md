@@ -119,10 +119,10 @@ recipients share one `To:` header, so they see each other's addresses.
 Missing or invalid settings stop the run before any model call. The
 briefing file is always written before sending. If sending fails, the run
 exits with code 1 and the error names the server and error type, never the
-password. Stories from a failed send are already in history and are not
-emailed again on the next run; read them in the file. (The scheduled
-GitHub Actions run differs: it saves history only after a successful run,
-so a failed day's stories are sent the next day.)
+password. Stories are added to history only after the briefing is sent, so
+the next run emails the stories from a failed send again, as long as they
+are still in its input. If the server refuses only some recipients, the
+send counts as failed and the others get those stories twice.
 
 For a daily run, see [docs/schedule.md](docs/schedule.md): a GitHub
 Actions workflow that fetches news with
@@ -189,8 +189,10 @@ eval miss, so it also makes this set slightly optimistic.
 - **Updates are text-based.** A reworded summary of the same story counts
   as an update.
 - **Merging covers one run.** Another outlet's report of an event from an
-  earlier day still shows as a new story. How well Gemini groups stories has
-  not been measured.
+  earlier day still shows as a new story. Checked only on
+  small samples with real Gemini: on 15 real stories it merged all 5
+  duplicate pairs and none of 5 near-misses, and on 70 real stories without
+  duplicates it merged nothing.
 - **Free-tier limits.** Google sets and can change the free tier's rate
   limits and terms. Free-tier inputs may be used by Google to improve its
   products; AI Radar only sends public news text.
