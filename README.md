@@ -56,7 +56,8 @@ news digest CLI ──JSONL──> ai-radar run ──> briefing.html
 1. **Input.** News items arrive as JSON Lines from a separate news digest
    CLI (a file or stdin). AI Radar does not fetch feeds itself.
 2. **History.** A local SQLite database remembers every reported story by
-   its canonical URLs. A story seen before is skipped; a known story whose
+   its canonical URLs, and the headline of each story shown to the reader.
+   A story seen before is skipped; a known story whose
    text changed is shown as an update.
 3. **Same event.** One Gemini call finds stories from different outlets that
    report the same event. They become one entry, led by the report with the
