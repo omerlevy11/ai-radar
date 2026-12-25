@@ -37,7 +37,9 @@ Limits:
 ## Sector tag check (written 2026-12-25, before any run)
 
 The sector tag prompt (#32) is judged on a new batch of about 40 stories
-published after 2026-12-25, not on the 70 above, which have been looked at.
+that are in neither the 50-item set nor the 70 above (those have been
+looked at). They may be older than 2026-12-25; what matters is that no one
+has seen the model's answers on them.
 The batch gets gold labels and sector tags before any model run on it.
 Adopt the prompt only if, averaged over two runs on that batch: sector tag
 precision is at least 0.80, sector tag recall is at least 0.60, and label
