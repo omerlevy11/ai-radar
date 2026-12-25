@@ -2,11 +2,13 @@
 
 A story is identified by the canonical form of its URL and of every URL in
 also_reported_by. A known story whose normalized title or summary changed is
-an update; otherwise it is a repeat and should not be reported again.
+an update; otherwise it is a repeat and should not be reported again. Text is
+compared per URL where known, because merged reports of one story differ.
 """
 
 import hashlib
 import sqlite3
+from collections.abc import Sequence
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -19,7 +21,8 @@ _TRACKING_PARAMS = {"ref", "fbclid", "gclid", "mc_cid", "mc_eid"}
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS story_urls (
     url TEXT PRIMARY KEY,
-    story_id INTEGER NOT NULL REFERENCES stories(id)
+    story_id INTEGER NOT NULL REFERENCES stories(id),
+    content_hash TEXT
 );
 CREATE TABLE IF NOT EXISTS stories (
     id INTEGER PRIMARY KEY,
@@ -62,6 +65,10 @@ class History:
     def __init__(self, path: str | Path) -> None:
         self._conn = sqlite3.connect(path)
         self._conn.executescript(_SCHEMA)
+        columns = {row[1] for row in self._conn.execute("PRAGMA table_info(story_urls)")}
+        if "content_hash" not in columns:  # created before reports were merged
+            with self._conn:
+                self._conn.execute("ALTER TABLE story_urls ADD COLUMN content_hash TEXT")
 
     def close(self) -> None:
         self._conn.close()
@@ -70,11 +77,18 @@ class History:
         row = self._find(item)
         if row is None:
             return StoryStatus.NEW
-        _, stored_hash = row
+        report = self._conn.execute(
+            "SELECT content_hash FROM story_urls WHERE url = ?", (canonical_url(str(item.url)),)
+        ).fetchone()
+        stored_hash = report[0] if report is not None and report[0] else row[1]
         return StoryStatus.REPEAT if stored_hash == _content_hash(item) else StoryStatus.UPDATE
 
-    def record(self, item: NewsItem, seen_at: datetime) -> None:
-        """Store the item's latest content and link all its URLs to one story."""
+    def record(self, item: NewsItem, seen_at: datetime, reports: Sequence[NewsItem] = ()) -> None:
+        """Store the item's latest content and link all its URLs to one story.
+
+        reports are the input items merged into this one, so that each is
+        recognized later by its own text.
+        """
         seen = seen_at.isoformat()
         content_hash = _content_hash(item)
         with self._conn:
@@ -94,6 +108,10 @@ class History:
             self._conn.executemany(
                 "INSERT OR IGNORE INTO story_urls (url, story_id) VALUES (?, ?)",
                 [(url, story_id) for url in _urls(item)],
+            )
+            self._conn.executemany(
+                "UPDATE story_urls SET content_hash = ? WHERE url = ?",
+                [(_content_hash(r), canonical_url(str(r.url))) for r in (item, *reports)],
             )
 
     def _find(self, item: NewsItem) -> tuple[int, str] | None:

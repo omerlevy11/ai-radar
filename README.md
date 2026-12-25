@@ -47,6 +47,7 @@ news digest CLI ──JSONL──> ai-radar run ──> briefing.html
                               │
                               ├─ validate items (strict schema, bad lines skipped)
                               ├─ SQLite history: skip repeats, mark updates
+                              ├─ Gemini: merge reports of the same event (one call)
                               ├─ Gemini: label, importance, one-line reason
                               │    (schema-validated JSON, paced, retried)
                               └─ build sections, escape everything, write HTML
@@ -57,11 +58,15 @@ news digest CLI ──JSONL──> ai-radar run ──> briefing.html
 2. **History.** A local SQLite database remembers every reported story by
    its canonical URLs. A story seen before is skipped; a known story whose
    text changed is shown as an update.
-3. **Classification.** Each new or updated item is labeled `new_release`,
+3. **Same event.** One Gemini call finds stories from different outlets that
+   report the same event. They become one entry, led by the report with the
+   fullest summary, with every report linked. If the call fails, the stories
+   stay separate and the run continues.
+4. **Classification.** Each new or updated item is labeled `new_release`,
    `risk`, `company`, `sector_news` or `irrelevant`, with an importance score
    (1 to 10) and a one-line reason. The model's JSON is validated against a
    schema; invalid output or API errors are recorded and the run continues.
-4. **Briefing.** Top three items, then new releases, risks, companies to
+5. **Briefing.** Top three items, then new releases, risks, companies to
    watch and news by sector, each capped at five. Equally important stories
    are ordered by how many outlets report them. Relevant stories over a
    cap are listed as one-line links under "More stories". If those links
@@ -183,8 +188,11 @@ eval miss, so it also makes this set slightly optimistic.
   model often has little to go on.
 - **Updates are text-based.** A reworded summary of the same story counts
   as an update.
-- **No cross-source merging.** Stories with different URLs are only merged
-  when the digest CLI lists them in `also_reported_by`.
+- **Merging covers one run.** Another outlet's report of an event from an
+  earlier day still shows as a new story. Checked only on
+  small samples with real Gemini: on 15 real stories it merged all 5
+  duplicate pairs and none of 5 near-misses, and on 70 real stories without
+  duplicates it merged nothing.
 - **Free-tier limits.** Google sets and can change the free tier's rate
   limits and terms. Free-tier inputs may be used by Google to improve its
   products; AI Radar only sends public news text.

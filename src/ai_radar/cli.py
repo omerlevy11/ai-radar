@@ -3,7 +3,7 @@
 import argparse
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -20,8 +20,9 @@ from ai_radar.evaluate import format_report, load_labels, run_eval
 from ai_radar.feed_errors import failed_feeds
 from ai_radar.gemini import DEFAULT_MODEL, GeminiProvider
 from ai_radar.history import History, StoryStatus
-from ai_radar.items import load_items
+from ai_radar.items import NewsItem, load_items
 from ai_radar.mailer import MailError, SmtpSettings, build_message, send
+from ai_radar.same_event import group_stories
 
 DEFAULT_MAX_TOKENS = 200_000
 DEFAULT_RPM = 10.0
@@ -132,6 +133,8 @@ def main(
 
         usage = TokenUsage()
         entries: list[BriefingEntry] = []
+        # The input items each briefing story stands for, by story id.
+        reports_of: dict[str, list[NewsItem]] = {}
         unclassified = 0
         if fresh:
             try:
@@ -139,10 +142,17 @@ def main(
             except ProviderError as exc:
                 print(f"error: {exc}", file=sys.stderr)
                 return 1
-            run = Classifier(
-                provider, TokenBudget(args.max_tokens), rate_limit=_policy(args)
-            ).classify(fresh)
-            usage = run.usage
+            budget = TokenBudget(args.max_tokens)
+            classifier = Classifier(provider, budget, rate_limit=_policy(args))
+            grouping = group_stories(fresh, classifier.complete, budget, usage)
+            if grouping.error:
+                print(
+                    f"warning: reports of the same event were not merged: {grouping.error}",
+                    file=sys.stderr,
+                )
+            reports_of = {group.story.id: group.members for group in grouping.groups}
+            run = classifier.classify([group.story for group in grouping.groups])
+            usage.add(run.usage)
             if run.budget_exhausted:
                 print(
                     f"warning: token limit reached ({args.max_tokens}); "
@@ -164,16 +174,17 @@ def main(
                     if not (result.error or "").startswith("skipped"):
                         print(f"warning: item {result.item.id}: {result.error}", file=sys.stderr)
                     continue
-                entries.append(
-                    BriefingEntry(result.item, result.classification, statuses[result.item.id])
-                )
+                reports = reports_of[result.item.id]
+                updated = any(statuses[r.id] is StoryStatus.UPDATE for r in reports)
+                status = StoryStatus.UPDATE if updated else StoryStatus.NEW
+                entries.append(BriefingEntry(result.item, result.classification, status))
 
         briefing = build_briefing(entries, datetime.now(UTC).date())
         if unclassified and (not entries or briefing.quiet):
             # Writing or emailing now would report a false "Quiet day". The
             # classified items are all irrelevant: record them so that retries
             # get past them.
-            _record(history, entries)
+            _record(history, entries, reports_of)
             print(
                 f"error: {unclassified} item(s) could not be classified (model errors, "
                 "invalid answers or token limit); no briefing written or emailed",
@@ -197,16 +208,18 @@ def main(
             print(f"Briefing emailed to {len(args.email_to)} recipient(s)")
         # Only now have the stories reached the reader; recording them earlier
         # would lose them if writing or sending failed.
-        _record(history, entries)
+        _record(history, entries, reports_of)
     finally:
         history.close()
     return 0
 
 
-def _record(history: History, entries: Sequence[BriefingEntry]) -> None:
+def _record(
+    history: History, entries: Sequence[BriefingEntry], reports_of: Mapping[str, list[NewsItem]]
+) -> None:
     now = datetime.now(UTC)
     for entry in entries:
-        history.record(entry.item, seen_at=now)
+        history.record(entry.item, seen_at=now, reports=reports_of[entry.item.id])
 
 
 def _failed_feeds(path: str | None) -> list[str]:
