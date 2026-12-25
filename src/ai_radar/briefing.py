@@ -137,6 +137,11 @@ body { margin: 0; padding: 0; background-color: #dfe8ea; }
 .top .title { font-size: 20px; line-height: 1.3; }
 .page .title a { color: #1d2b31; text-decoration: none; }
 .company { font-size: 14px; font-weight: 600; color: #0b5c70; }
+.sector { font-size: 13px; font-weight: 600; color: #24603a;
+  background-color: #dcefe2; border-radius: 4px; padding: 1px 7px; margin-right: 6px; }
+.by-sector { padding: 16px 28px; background-color: #f1f7f3; font-size: 15px; }
+.by-sector p { margin: 0 0 6px; }
+.by-sector p:last-child { margin-bottom: 0; }
 .update { font-size: 13px; font-weight: 600; color: #6b4300;
   background-color: #ffe3a6; border-radius: 4px; padding: 1px 7px; margin-right: 6px; }
 .reason { margin-top: 4px; color: #3c4d54; }
@@ -151,6 +156,7 @@ body { margin: 0; padding: 0; background-color: #dfe8ea; }
   .sheet { border-radius: 0; }
   .head { padding: 20px 18px; }
   .section { padding: 24px 18px 4px; }
+  .by-sector { padding: 14px 18px; }
   .quiet { padding: 32px 18px; }
   .run-notes { padding: 18px; }
 }
@@ -214,12 +220,17 @@ def _update_mark(entry: BriefingEntry) -> str:
     return '<span class="update">Update</span>' if entry.status is StoryStatus.UPDATE else ""
 
 
-def _entry_html(entry: BriefingEntry) -> str:
+def _entry_html(entry: BriefingEntry, show_sector: bool = True) -> str:
     item, cls = entry.item, entry.classification
     url = escape(str(item.url))
     update = _update_mark(entry)
+    sector = (
+        f'<span class="sector">{escape(SECTOR_NAMES[cls.sector])}</span>'
+        if show_sector and cls.sector is not None
+        else ""
+    )
     company = f'<span class="company">{escape(cls.company)}</span>' if cls.company else ""
-    about = f"<div>{update}{company}</div>" if update or company else ""
+    about = f"<div>{update}{sector}{company}</div>" if update or sector or company else ""
     reason = (
         f'<div class="reason">{escape(cls.reason)}</div>'
         if adds_to_title(cls.reason, item.title)
@@ -237,8 +248,8 @@ def _entry_html(entry: BriefingEntry) -> str:
     )
 
 
-def _entries_html(entries: list[BriefingEntry]) -> str:
-    return f"<ul>{''.join(_entry_html(e) for e in entries)}</ul>"
+def _entries_html(entries: list[BriefingEntry], show_sector: bool = True) -> str:
+    return f"<ul>{''.join(_entry_html(e, show_sector) for e in entries)}</ul>"
 
 
 def _section_html(title: str, kind: str, content: str) -> str:
@@ -256,11 +267,38 @@ def _section(title: str, kind: str, entries: list[BriefingEntry]) -> str:
 
 def _sectors_section(sectors: dict[Sector | None, list[BriefingEntry]]) -> str:
     content = "".join(
-        f"<h3>{escape(name)}</h3>{_entries_html(sectors[sector])}"
+        # The heading already names the sector, so entries skip the tag.
+        f"<h3>{escape(name)}</h3>{_entries_html(sectors[sector], show_sector=False)}"
         for sector, name in SECTOR_NAMES.items()
         if sectors.get(sector)
     )
     return _section_html("Sectors", "sectors", content)
+
+
+def _by_sector_list(briefing: Briefing) -> str:
+    """One line per sector linking every tagged story, whatever its section."""
+    shown = [
+        *briefing.top,
+        *briefing.new_releases,
+        *briefing.risks,
+        *briefing.companies,
+        *(e for entries in briefing.sectors.values() for e in entries),
+        *briefing.more,
+    ]
+    lines = []
+    for sector, name in SECTOR_NAMES.items():
+        if sector is None:
+            continue
+        links = [
+            f'<a href="{escape(str(e.item.url))}">{escape(e.item.title)}</a>'
+            for e in shown
+            if e.classification.sector is sector
+        ]
+        if links:
+            lines.append(f"<p><strong>{escape(name)}:</strong> {' &middot; '.join(links)}</p>")
+    if not lines:
+        return ""
+    return f'<div class="by-sector">{"".join(lines)}</div>'
 
 
 def _more_section(entries: list[BriefingEntry], room: int) -> str:
@@ -322,6 +360,7 @@ def render_html(briefing: Briefing, notes: RunNotes | None = None) -> str:
         body = '<p class="quiet">Quiet day: nothing important to report.</p>'
     else:
         parts = [
+            _by_sector_list(briefing),
             _section("Top three things to know today", "top", briefing.top),
             _section("New releases", "releases", briefing.new_releases),
             _section("Risks", "risks", briefing.risks),
