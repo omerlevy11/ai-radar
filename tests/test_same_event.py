@@ -226,3 +226,34 @@ def test_run_shows_the_event_once_and_does_not_repeat_it_next_day(
     assert main(args, provider_factory=lambda name: model) == 0
     assert model.calls == 2
     assert "Quiet day" in out.read_text(encoding="utf-8")
+
+
+def test_run_remembers_titles_of_shown_stories_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ai_radar.classify.time.sleep", lambda seconds: None)
+
+    class IrrelevantSecond:
+        def complete(self, system: str, user: str, schema: dict[str, object]) -> LLMResponse:
+            if system == SYSTEM_PROMPT:
+                return LLMResponse('{"groups": []}', 5, 1)
+            label = "irrelevant" if "Title b" in user else "risk"
+            answer = {
+                "label": label,
+                "importance": 5,
+                "reason": "",
+                "sector": None,
+                "company": None,
+            }
+            return LLMResponse(json.dumps(answer), 5, 1)
+
+    source = tmp_path / "items.jsonl"
+    items = [_item("a", "Alpha"), _item("b", "Beta")]
+    source.write_text("\n".join(i.model_dump_json() for i in items), encoding="utf-8")
+    db = tmp_path / "h.sqlite"
+    args = ["run", "--input", str(source), "--db", str(db), "--out", str(tmp_path / "b.html")]
+
+    assert main(args, provider_factory=lambda name: IrrelevantSecond()) == 0
+
+    reported = History(db).reported_since(datetime(2026, 1, 1, tzinfo=UTC))
+    assert [s.title for s in reported] == ["Title a"]

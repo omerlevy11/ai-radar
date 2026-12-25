@@ -9,6 +9,7 @@ compared per URL where known, because merged reports of one story differ.
 import hashlib
 import sqlite3
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -17,6 +18,13 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from ai_radar.items import NewsItem
 
 _TRACKING_PARAMS = {"ref", "fbclid", "gclid", "mc_cid", "mc_eid"}
+
+# Columns added after the first release: (table, column).
+_ADDED_COLUMNS = (
+    ("story_urls", "content_hash"),
+    ("stories", "title"),
+    ("stories", "reported_at"),
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS story_urls (
@@ -28,7 +36,9 @@ CREATE TABLE IF NOT EXISTS stories (
     id INTEGER PRIMARY KEY,
     content_hash TEXT NOT NULL,
     first_seen TEXT NOT NULL,
-    last_seen TEXT NOT NULL
+    last_seen TEXT NOT NULL,
+    title TEXT,
+    reported_at TEXT
 );
 """
 
@@ -37,6 +47,12 @@ class StoryStatus(Enum):
     NEW = "new"
     REPEAT = "repeat"
     UPDATE = "update"
+
+
+@dataclass(frozen=True)
+class ReportedStory:
+    title: str
+    reported_at: datetime
 
 
 def canonical_url(url: str) -> str:
@@ -65,10 +81,11 @@ class History:
     def __init__(self, path: str | Path) -> None:
         self._conn = sqlite3.connect(path)
         self._conn.executescript(_SCHEMA)
-        columns = {row[1] for row in self._conn.execute("PRAGMA table_info(story_urls)")}
-        if "content_hash" not in columns:  # created before reports were merged
-            with self._conn:
-                self._conn.execute("ALTER TABLE story_urls ADD COLUMN content_hash TEXT")
+        for table, column in _ADDED_COLUMNS:
+            existing = {row[1] for row in self._conn.execute(f"PRAGMA table_info({table})")}
+            if column not in existing:
+                with self._conn:
+                    self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
 
     def close(self) -> None:
         self._conn.close()
@@ -83,11 +100,27 @@ class History:
         stored_hash = report[0] if report is not None and report[0] else row[1]
         return StoryStatus.REPEAT if stored_hash == _content_hash(item) else StoryStatus.UPDATE
 
-    def record(self, item: NewsItem, seen_at: datetime, reports: Sequence[NewsItem] = ()) -> None:
+    def reported_since(self, since: datetime) -> list[ReportedStory]:
+        """Stories shown to the reader since then, most recent first."""
+        rows = self._conn.execute(
+            "SELECT title, reported_at FROM stories WHERE reported_at IS NOT NULL"
+        )
+        stories = [ReportedStory(str(t), datetime.fromisoformat(at)) for t, at in rows]
+        recent = [story for story in stories if story.reported_at >= since]
+        return sorted(recent, key=lambda story: story.reported_at, reverse=True)
+
+    def record(
+        self,
+        item: NewsItem,
+        seen_at: datetime,
+        reports: Sequence[NewsItem] = (),
+        reported: bool = True,
+    ) -> None:
         """Store the item's latest content and link all its URLs to one story.
 
         reports are the input items merged into this one, so that each is
-        recognized later by its own text.
+        recognized later by its own text. reported says whether the reader
+        got to see the story; only then is its title remembered.
         """
         seen = seen_at.isoformat()
         content_hash = _content_hash(item)
@@ -104,6 +137,11 @@ class History:
                 self._conn.execute(
                     "UPDATE stories SET content_hash = ?, last_seen = ? WHERE id = ?",
                     (content_hash, seen, story_id),
+                )
+            if reported:
+                self._conn.execute(
+                    "UPDATE stories SET title = ?, reported_at = ? WHERE id = ?",
+                    (item.title, seen, story_id),
                 )
             self._conn.executemany(
                 "INSERT OR IGNORE INTO story_urls (url, story_id) VALUES (?, ?)",

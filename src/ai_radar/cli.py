@@ -10,6 +10,7 @@ from pathlib import Path
 from ai_radar.briefing import BriefingEntry, RunNotes, build_briefing, render_html
 from ai_radar.classify import (
     Classifier,
+    Label,
     LLMProvider,
     ProviderError,
     RateLimitPolicy,
@@ -219,7 +220,12 @@ def _record(
 ) -> None:
     now = datetime.now(UTC)
     for entry in entries:
-        history.record(entry.item, seen_at=now, reports=reports_of[entry.item.id])
+        history.record(
+            entry.item,
+            seen_at=now,
+            reports=reports_of[entry.item.id],
+            reported=entry.classification.label is not Label.IRRELEVANT,
+        )
 
 
 def _failed_feeds(path: str | None) -> list[str]:
