@@ -39,3 +39,11 @@ listed as failed.
 The report prints accuracy on the items the model actually classified, macro F1, per-label precision and recall,
 every mistake, and the tokens used. Only `label` is scored; `sector` is
 recorded for a later check.
+
+## Sector tags
+
+`ai-radar eval` also scores the `sector` tag on every classified item,
+whatever its label, since a risk or company story can still be news for one
+industry. In this 50-item set only `sector_news` items carry a gold sector,
+so tags on other items count as wrong here; use the held-out set, whose
+labels give a sector to any story that fits one, for tag scores.
