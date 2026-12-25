@@ -141,3 +141,29 @@ def test_report_shows_sector_tag_score_and_tag_mistakes() -> None:
     assert report.sector_tags.recall == 0.0
     assert "Sector tags" in text
     assert f"{items[0].id} education -> none" in text
+
+
+SECTOR_CHECK = ROOT / "eval" / "sector-check"
+
+
+def test_sector_check_files_are_consistent_and_unseen() -> None:
+    """The sector tag batch must not overlap the sets the prompt was looked at on."""
+    items = load_items(SECTOR_CHECK / "items.jsonl")
+    labels = load_labels(SECTOR_CHECK / "labels.jsonl")
+    assert items.errors == []
+    assert [i.id for i in items.items] == [g.id for g in labels]
+
+    seen = [
+        *load_items(ROOT / "eval" / "items.jsonl").items,
+        *load_items(HOLDOUT / "items.jsonl").items,
+    ]
+    assert not {str(i.url) for i in items.items} & {str(i.url) for i in seen}
+    assert not {i.title for i in items.items} & {i.title for i in seen}
+
+
+def test_prompt_contains_no_sector_check_items() -> None:
+    from ai_radar.classify import SYSTEM_PROMPT
+
+    prompt = SYSTEM_PROMPT.lower()
+    for item in load_items(SECTOR_CHECK / "items.jsonl").items:
+        assert item.title.lower() not in prompt
