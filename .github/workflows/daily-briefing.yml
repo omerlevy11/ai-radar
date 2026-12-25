@@ -10,6 +10,10 @@ on:
     # Off the hour: GitHub delays and can drop runs at the top of the hour.
     - cron: "17 7 * * *"
       timezone: "Asia/Jerusalem"
+    # Backup in UTC (08:47 Israel in winter, 09:47 in summer). GitHub
+    # dropped the 07:17 run on 2026-12-25 without a trace. This run sends
+    # nothing if a briefing already succeeded today.
+    - cron: "47 6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -24,9 +28,46 @@ env:
   FEEDBRIEF_VERSION: 693e1b1298eba989b8a877d8145584825c93c0db
 
 jobs:
+  # A scheduled run sends nothing if a briefing already succeeded today
+  # (Israel date), so the backup schedule never sends a second email.
+  # If this check itself errors, the briefing runs anyway.
+  already-sent:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          today=$(TZ=Asia/Jerusalem date +%F)
+          since=$(date -u -d '-1 day' +%FT%TZ)
+          if ! times=$(gh api "repos/${REPO}/actions/workflows/daily-briefing.yml/runs?status=success&created=>=${since}&per_page=100" \
+              --jq ".workflow_runs[] | select(.id != ${RUN_ID}) | .created_at"); then
+            echo "::warning::Could not list earlier runs; running the briefing."
+            exit 0
+          fi
+          for t in $times; do
+            if [ "$(TZ=Asia/Jerusalem date -d "$t" +%F)" = "$today" ]; then
+              echo "Today's briefing already succeeded (run created $t); skipping."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+
   briefing:
+    needs: already-sent
     # History lives in main's cache scope; runs on other branches would fork it.
-    if: github.ref == 'refs/heads/main'
+    # always(): run on workflow_dispatch too, when the check job is skipped.
+    if: >-
+      always() && github.ref == 'refs/heads/main'
+      && needs.already-sent.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
