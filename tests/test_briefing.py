@@ -325,3 +325,59 @@ def test_equally_important_stories_are_ranked_by_how_many_outlets_report_them() 
 
     ranked = [e.item.id for e in briefing.top + briefing.risks]
     assert ranked == ["important", "two-outlets", "one-outlet", "same-site-twice"]
+
+
+def _filler(count: int) -> list[BriefingEntry]:
+    """Low-importance stories that fill the top three."""
+    return [_entry(f"fill{n}", Label.NEW_RELEASE, 9) for n in range(count)]
+
+
+def test_stories_in_other_sections_show_their_sector_tag() -> None:
+    entries = [*_filler(3), _entry("fda", Label.RISK, 5, sector=Sector.HEALTHCARE_BIOTECH)]
+
+    html = render_html(build_briefing(entries, DAY))
+
+    risks = html.split("Risks", 1)[1]
+    assert '<span class="sector">Healthcare and biotech</span>' in risks
+
+
+def test_stories_under_a_sector_heading_have_no_repeated_tag() -> None:
+    entries = [*_filler(3), _entry("school", Label.SECTOR_NEWS, 5, sector=Sector.EDUCATION)]
+
+    html = render_html(build_briefing(entries, DAY))
+
+    assert 'class="sector"' not in html
+
+
+def test_by_sector_list_links_every_tagged_story_near_the_top() -> None:
+    entries = [
+        *_filler(3),
+        _entry("fda", Label.RISK, 5, sector=Sector.HEALTHCARE_BIOTECH),
+        _entry("chip", Label.NEW_RELEASE, 4, sector=Sector.HARDWARE_CHIPS),
+        _entry("clinic", Label.SECTOR_NEWS, 3, sector=Sector.HEALTHCARE_BIOTECH),
+        _entry("plain", Label.COMPANY, 6),
+    ]
+
+    html = render_html(build_briefing(entries, DAY))
+
+    by_sector = html.split('class="by-sector"', 1)[1].split("</div>", 1)[0]
+    assert html.index('class="by-sector"') < html.index("Top three things")
+    health = by_sector.split("Healthcare and biotech", 1)[1].split("Hardware", 1)[0]
+    assert '<a href="https://example.com/fda">Title fda</a>' in health
+    assert '<a href="https://example.com/clinic">Title clinic</a>' in health
+    assert "Title chip" in by_sector
+    assert "Title plain" not in by_sector
+
+
+def test_no_by_sector_list_without_sector_tags() -> None:
+    html = render_html(build_briefing(_filler(4), DAY))
+
+    assert "by-sector" not in html.split("<style>", 1)[0] + html.split("</style>", 1)[1]
+
+
+def test_by_sector_list_text_is_escaped() -> None:
+    entries = [_entry("x", Label.RISK, 5, sector=Sector.EDUCATION, title="<script>bad()</script>")]
+
+    html = render_html(build_briefing(entries, DAY))
+
+    assert "<script>bad()" not in html
