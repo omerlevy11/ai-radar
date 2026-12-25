@@ -96,7 +96,11 @@ workflow) to check it.
   feed fails; single failing feeds are named in the briefing's footer, along
   with the number of stories that could not be classified.
 - **Timing:** GitHub can start scheduled runs late under load, and can
-  drop them at busy times; the odd minute (:17) reduces that.
+  drop them at busy times; the odd minute (:17) reduces that. On
+  2026-12-25 GitHub created no 07:17 run at all, so a backup schedule runs
+  at 06:47 UTC (08:47 Israel in winter, 09:47 in summer). A scheduled run
+  first checks whether a briefing already succeeded today (Israel date) and
+  sends nothing if so; if that check errors, the briefing runs anyway.
 - **60 days:** GitHub disables scheduled workflows in a public repository
   after 60 days without repository activity (commits, merges). A disabled
   schedule sends no notice and no briefing. To prevent that without filler
