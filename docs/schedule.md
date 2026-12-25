@@ -86,8 +86,9 @@ workflow) to check it.
 - **Failures:** if any step fails or the job times out, the run emails a
   short notice with a link to the run, and GitHub also emails the person
   who last changed the schedule. If installing AI Radar itself fails, only
-  GitHub's email is sent. History is saved only after a successful run, so a failed day's
-  stories are reported again the next day. The window is 50 hours, so
+  GitHub's email is sent. History is saved only after a successful run, so a
+  failed run's stories are reported by the next one: the backup run the same
+  morning, or the next day's run. The window is 50 hours, so
   after two failed days in a row the first day's stories are lost.
 - **No false quiet days:** if every input line is invalid, or stories
   could not be classified (Gemini errors, invalid answers or the token

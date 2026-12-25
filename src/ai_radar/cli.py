@@ -159,7 +159,6 @@ def main(
                     file=sys.stderr,
                 )
             unclassified = sum(1 for r in run.results if r.classification is None)
-            now = datetime.now(UTC)
             for result in run.results:
                 if result.classification is None:
                     if not (result.error or "").startswith("skipped"):
@@ -168,11 +167,13 @@ def main(
                 entries.append(
                     BriefingEntry(result.item, result.classification, statuses[result.item.id])
                 )
-                history.record(result.item, seen_at=now)
 
         briefing = build_briefing(entries, datetime.now(UTC).date())
         if unclassified and (not entries or briefing.quiet):
-            # Writing or emailing now would report a false "Quiet day".
+            # Writing or emailing now would report a false "Quiet day". The
+            # classified items are all irrelevant: record them so that retries
+            # get past them.
+            _record(history, entries)
             print(
                 f"error: {unclassified} item(s) could not be classified (model errors, "
                 "invalid answers or token limit); no briefing written or emailed",
@@ -182,21 +183,30 @@ def main(
         notes = RunNotes(_failed_feeds(args.feed_errors), unclassified)
         html = render_html(briefing, notes)
         Path(args.out).write_text(html, encoding="utf-8")
+
+        print(f"Briefing written to {args.out}")
+        for line in _usage_lines(usage, args.price_in_per_million, args.price_out_per_million):
+            print(line)
+        if mailer is not None:
+            try:
+                mailer(html, args.email_to, briefing.day)
+            except MailError as exc:
+                print(f"error: email: {exc}", file=sys.stderr)
+                return 1
+            # Addresses stay out of the output: scheduled runs log to public CI.
+            print(f"Briefing emailed to {len(args.email_to)} recipient(s)")
+        # Only now have the stories reached the reader; recording them earlier
+        # would lose them if writing or sending failed.
+        _record(history, entries)
     finally:
         history.close()
-
-    print(f"Briefing written to {args.out}")
-    for line in _usage_lines(usage, args.price_in_per_million, args.price_out_per_million):
-        print(line)
-    if mailer is not None:
-        try:
-            mailer(html, args.email_to, briefing.day)
-        except MailError as exc:
-            print(f"error: email: {exc}", file=sys.stderr)
-            return 1
-        # Addresses stay out of the output: scheduled runs log to public CI.
-        print(f"Briefing emailed to {len(args.email_to)} recipient(s)")
     return 0
+
+
+def _record(history: History, entries: Sequence[BriefingEntry]) -> None:
+    now = datetime.now(UTC)
+    for entry in entries:
+        history.record(entry.item, seen_at=now)
 
 
 def _failed_feeds(path: str | None) -> list[str]:
