@@ -25,3 +25,26 @@ def test_prompt_contains_no_eval_items() -> None:
         item = json.loads(line)
         assert item["title"].lower() not in prompt
         assert item["source"].lower() not in prompt
+
+
+def _normalized(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_prompt_defines_every_sector_for_the_tag() -> None:
+    from ai_radar.classify import Sector
+
+    for sector in Sector:
+        assert f"- {sector.value}:" in SYSTEM_PROMPT
+
+
+def test_prompt_says_the_sector_tag_is_independent_of_the_label() -> None:
+    prompt = _normalized(SYSTEM_PROMPT)
+    assert "whatever its label" in prompt
+    assert "null for general AI news" in prompt
+
+
+def test_prompt_has_sector_tag_examples_on_other_labels() -> None:
+    examples = SYSTEM_PROMPT.split("Sector tag examples:", 1)[1]
+    assert "risk, healthcare_biotech" in examples
+    assert "new_release, null" in examples
