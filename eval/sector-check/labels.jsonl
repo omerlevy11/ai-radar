@@ -1,0 +1,40 @@
+{"id": "t01", "label": "irrelevant", "sector": null, "note": null}
+{"id": "t02", "label": "irrelevant", "sector": null, "note": null}
+{"id": "t03", "label": "risk", "sector": "healthcare_biotech", "note": "Research finding on chatbot safety; irrelevant (paper) is defensible."}
+{"id": "t04", "label": "risk", "sector": "healthcare_biotech", "note": null}
+{"id": "t05", "label": "irrelevant", "sector": null, "note": null}
+{"id": "t06", "label": "new_release", "sector": "software_dev_tools", "note": "Developer framework; null tag defensible if seen as a small release."}
+{"id": "t07", "label": "risk", "sector": "cybersecurity", "note": "Attacks on universities; education tag is defensible."}
+{"id": "t08", "label": "new_release", "sector": "cybersecurity", "note": "Updated scanner plus a result; risk is defensible."}
+{"id": "t09", "label": "sector_news", "sector": "healthcare_biotech", "note": "Industry guidance, not a deployment; irrelevant or a cybersecurity tag is defensible."}
+{"id": "t10", "label": "irrelevant", "sector": null, "note": "Opinion piece about healthcare."}
+{"id": "t11", "label": "risk", "sector": "education", "note": "Ed tech breach; cybersecurity tag is defensible."}
+{"id": "t12", "label": "irrelevant", "sector": null, "note": "Interview."}
+{"id": "t13", "label": "sector_news", "sector": "finance_fintech", "note": null}
+{"id": "t14", "label": "new_release", "sector": null, "note": "Quote post about a model launch; irrelevant is defensible."}
+{"id": "t15", "label": "irrelevant", "sector": null, "note": "Minor company PR issue; company is defensible."}
+{"id": "t16", "label": "new_release", "sector": null, "note": null}
+{"id": "t17", "label": "company", "sector": null, "note": "Researcher resignation; risk is defensible."}
+{"id": "t18", "label": "new_release", "sector": null, "note": null}
+{"id": "t19", "label": "company", "sector": null, "note": "Funding plus launch; new_release or a software_dev_tools tag is defensible."}
+{"id": "t20", "label": "new_release", "sector": null, "note": "Feature tied to a deal; company is defensible."}
+{"id": "t21", "label": "irrelevant", "sector": null, "note": "Vendor customer story."}
+{"id": "t22", "label": "company", "sector": "healthcare_biotech", "note": null}
+{"id": "t23", "label": "irrelevant", "sector": null, "note": "Title-only research post; new_release is defensible."}
+{"id": "t24", "label": "irrelevant", "sector": null, "note": null}
+{"id": "t25", "label": "irrelevant", "sector": null, "note": "Engineering write-up."}
+{"id": "t26", "label": "sector_news", "sector": "robotics_autonomous", "note": "Research demo, not a deployment; irrelevant is defensible."}
+{"id": "t27", "label": "irrelevant", "sector": null, "note": null}
+{"id": "t28", "label": "irrelevant", "sector": null, "note": "Analysis piece."}
+{"id": "t29", "label": "irrelevant", "sector": null, "note": "Sponsored content."}
+{"id": "t30", "label": "new_release", "sector": null, "note": null}
+{"id": "t31", "label": "new_release", "sector": null, "note": "Title only."}
+{"id": "t32", "label": "irrelevant", "sector": null, "note": "Podcast."}
+{"id": "t33", "label": "sector_news", "sector": "education", "note": "Safety pledge for schools; company or risk is defensible."}
+{"id": "t34", "label": "new_release", "sector": null, "note": "Feature for scientists; irrelevant is defensible."}
+{"id": "t35", "label": "company", "sector": "finance_fintech", "note": null}
+{"id": "t36", "label": "company", "sector": "robotics_autonomous", "note": "New business line; new_release is defensible."}
+{"id": "t37", "label": "risk", "sector": "finance_fintech", "note": "Bank warning about AI agents; sector_news is defensible."}
+{"id": "t38", "label": "company", "sector": "robotics_autonomous", "note": null}
+{"id": "t39", "label": "sector_news", "sector": "hardware_chips", "note": "Data center plan rejected; irrelevant or company is defensible."}
+{"id": "t40", "label": "company", "sector": "hardware_chips", "note": "Supercomputer supplier deal; sector_news is defensible."}
